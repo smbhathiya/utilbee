@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="12" fill="#e11d48"/>
-  <g transform="translate(12 12) scale(1.6667)" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
-    <circle cx="12" cy="12" r="1.6" fill="#FFFFFF" stroke="none"/>
-    <path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z"/>
-    <path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <g transform="translate(0 1)">
+  <mask id="s">
+    <rect width="512" height="512" fill="#fff" />
+    <path d="M140 141H372M140 191H372" stroke="#000" stroke-width="22" />
+  </mask>
+  <path d="M85 116V312L256 411L427 312V116" stroke="#E11D48" stroke-width="74" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M256 74L336 120V212L256 258L176 212V120Z" fill="#FBBF24" stroke="#FBBF24" stroke-width="20" stroke-linejoin="round" mask="url(#s)" />
   </g>
 </svg>

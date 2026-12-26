@@ -1,204 +1,176 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useRef, useState } from "react"
 import { Barcode as BarcodeIcon, Download } from "lucide-react"
 import Barcode from "react-barcode"
+
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+  EmptyState,
+  Field,
+  Notice,
+  Panel,
+  Segmented,
+} from "@/components/tool/controls"
 import { Button } from "@/components/ui/button"
-import { Navbar } from "@/components/navbar"
-import { Footer } from "@/components/footer"
+import { Input } from "@/components/ui/input"
+import { downloadBlob } from "@/lib/files"
+import { svgToPng } from "@/lib/image"
 
-type BarcodeFormat =
-  | "CODE128"
-  | "CODE39"
-  | "EAN13"
-  | "EAN8"
-  | "UPC"
+type Format = "CODE128" | "CODE39" | "EAN13" | "EAN8" | "UPC"
 
-const FORMATS: { label: string; value: BarcodeFormat; hint: string }[] = [
-  { label: "CODE128", value: "CODE128", hint: "Any text or numbers" },
-  { label: "CODE39",  value: "CODE39",  hint: "A-Z, 0-9 and - . $ / + % space" },
-  { label: "EAN-13",  value: "EAN13",   hint: "Exactly 12 digits" },
-  { label: "EAN-8",   value: "EAN8",    hint: "Exactly 7 digits" },
-  { label: "UPC",     value: "UPC",     hint: "Exactly 11 digits" },
-]
-
-function isValidForFormat(value: string, format: BarcodeFormat): boolean {
-  if (!value) return false
-  switch (format) {
-    case "EAN13": return /^\d{12}$/.test(value)
-    case "EAN8":  return /^\d{7}$/.test(value)
-    case "UPC":   return /^\d{11}$/.test(value)
-    case "CODE39": return /^[A-Z0-9\-. $/+%]+$/i.test(value)
-    default: return value.length > 0
-  }
+/** Retail codes end in a check digit, worked out from the digits before it. */
+function checkDigit(digits: string) {
+  const sum = [...digits]
+    .reverse()
+    .reduce((acc, d, i) => acc + Number(d) * (i % 2 === 0 ? 3 : 1), 0)
+  return String((10 - (sum % 10)) % 10)
 }
 
-function svgToPng(svgEl: SVGSVGElement): Promise<string> {
-  return new Promise((resolve) => {
-    const bbox = svgEl.getBoundingClientRect()
-    const svgData = new XMLSerializer().serializeToString(svgEl)
-    const blob = new Blob([svgData], { type: "image/svg+xml" })
-    const url = URL.createObjectURL(blob)
-    const img = new Image()
-    img.onload = () => {
-      const canvas = document.createElement("canvas")
-      const padding = 60
-      canvas.width = (bbox.width || 300) + padding * 2
-      canvas.height = (bbox.height || 100) + padding * 2
-      const ctx = canvas.getContext("2d")!
-      ctx.fillStyle = "#ffffff"
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(img, padding, padding, bbox.width || 300, bbox.height || 100)
-      resolve(canvas.toDataURL("image/png"))
-      URL.revokeObjectURL(url)
-    }
-    img.src = url
-  })
+function checkRetail(value: string, length: number): string | null {
+  if (!/^\d+$/.test(value)) return "Use digits only."
+  if (value.length === length - 1) return null
+  if (value.length !== length) {
+    return `Enter ${length - 1} digits, or all ${length} with the check digit. You have ${value.length}.`
+  }
+  const expected = checkDigit(value.slice(0, -1))
+  return value.endsWith(expected)
+    ? null
+    : `The last digit should be ${expected}. Check the number.`
+}
+
+const FORMATS: Record<
+  Format,
+  {
+    label: string
+    hint: string
+    example: string
+    check: (value: string) => string | null
+  }
+> = {
+  CODE128: {
+    label: "Code 128",
+    hint: "Letters, digits and symbols. The best choice for most uses.",
+    example: "ITEM-20481",
+    check: (v) =>
+      /^[\x20-\x7e]+$/.test(v)
+        ? null
+        : "Code 128 supports English letters, digits and symbols only.",
+  },
+  CODE39: {
+    label: "Code 39",
+    hint: "Capital letters, digits, spaces and - . $ / + %",
+    example: "PART 1042",
+    check: (v) =>
+      /^[A-Z0-9\-. $/+%]+$/i.test(v)
+        ? null
+        : "Use only letters, digits, spaces and - . $ / + %",
+  },
+  EAN13: {
+    label: "EAN-13",
+    hint: "12 digits. The 13th check digit is added for you.",
+    example: "400638133393",
+    check: (v) => checkRetail(v, 13),
+  },
+  EAN8: {
+    label: "EAN-8",
+    hint: "7 digits. The 8th check digit is added for you.",
+    example: "9638507",
+    check: (v) => checkRetail(v, 8),
+  },
+  UPC: {
+    label: "UPC-A",
+    hint: "11 digits. The 12th check digit is added for you.",
+    example: "03600029145",
+    check: (v) => checkRetail(v, 12),
+  },
 }
 
 export default function BarcodeGenerator() {
-  const [value, setValue] = useState("")
-  const [format, setFormat] = useState<BarcodeFormat>("CODE128")
-  const currentFormat = FORMATS.find((f) => f.value === format)!
-  const isValid = isValidForFormat(value, format)
+  const id = useId()
+  const previewRef = useRef<HTMLDivElement>(null)
+  const [text, setText] = useState("")
+  const [format, setFormat] = useState<Format>("CODE128")
+  const [exportError, setExportError] = useState<string | null>(null)
 
-  const handleDownload = async () => {
-    const svgEl = document.querySelector<SVGSVGElement>("#barcode-svg svg")
-    if (!svgEl) return
-    const png = await svgToPng(svgEl)
-    const a = document.createElement("a")
-    a.href = png
-    a.download = "barcode.png"
-    a.click()
+  const value = text.trim()
+  const spec = FORMATS[format]
+  const error = value ? spec.check(value) : null
+  const ready = value.length > 0 && !error
+
+  const download = async () => {
+    const svg = previewRef.current?.querySelector("svg")
+    if (!svg) return
+    // Export from the drawing's own size, not its on-screen size, at 4x.
+    const { width, height } = svg.viewBox.baseVal
+    try {
+      const png = await svgToPng(svg, width * 4, height * 4, 40)
+      downloadBlob(png, `barcode-${format.toLowerCase()}.png`)
+      setExportError(null)
+    } catch {
+      setExportError("The PNG could not be created. Try a shorter value.")
+    }
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <Navbar />
-
-      <main className="flex-1 flex items-start justify-center px-4 py-8 sm:py-12">
-        <div className="w-full max-w-md space-y-4">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0">
-                  <BarcodeIcon className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" />
-                </div>
-                <div>
-                  <CardTitle className="text-lg leading-none">
-                    Barcode Generator
-                  </CardTitle>
-                  <CardDescription className="mt-0.5">
-                    Linear Barcode
-                  </CardDescription>
-                </div>
-              </div>
-              <CardDescription className="mt-1">
-                Enter your data and choose a barcode format to generate
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-5">
-              {/* Format selector */}
-              <div className="space-y-1.5">
-                <Label>Format</Label>
-                <div className="grid grid-cols-5 rounded-lg bg-muted p-1 gap-1">
-                  {FORMATS.map((f) => (
-                    <button
-                      key={f.value}
-                      onClick={() => {
-                        setFormat(f.value)
-                        setValue("")
-                      }}
-                      className={`py-1.5 text-[11px] font-medium rounded-md transition-all ${
-                        format === f.value
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {currentFormat.hint}
-                </p>
-              </div>
-
-              {/* Input */}
-              <div className="space-y-1.5">
-                <Label>Value</Label>
-                <Input
-                  type="text"
-                  placeholder={currentFormat.hint}
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  className="h-10"
-                />
-                {value && !isValid && (
-                  <p className="text-xs text-destructive">
-                    Invalid input for {currentFormat.label}. {currentFormat.hint}.
-                  </p>
-                )}
-              </div>
-
-              {/* Barcode preview */}
-              <div
-                id="barcode-svg"
-                className="flex flex-col items-center justify-center rounded-xl border border-border bg-white px-4 py-6 min-h-[140px] overflow-hidden"
-              >
-                {isValid ? (
-                  <Barcode
-                    value={value}
-                    format={format}
-                    background="#ffffff"
-                    lineColor="#000000"
-                    width={1.8}
-                    height={80}
-                    fontSize={13}
-                  />
-                ) : (
-                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                    <BarcodeIcon className="w-12 h-12 opacity-20" />
-                    <p className="text-xs">Your barcode will appear here</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Download */}
-              <Button
-                onClick={handleDownload}
-                disabled={!isValid}
-                className="w-full h-10 gap-2"
-              >
-                <Download className="w-4 h-4" />
-                Download PNG
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card size="sm">
-            <CardContent>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                <span className="font-medium text-foreground">Tip: </span>
-                CODE128 is the most versatile format and works with any text.
-                Use EAN or UPC formats for retail product barcodes.
-              </p>
-            </CardContent>
-          </Card>
+    <div className="grid items-start gap-6 @3xl:grid-cols-2">
+      <Panel>
+        <div className="space-y-5">
+          <Field label="Format">
+            <Segmented
+              label="Barcode format"
+              value={format}
+              options={(Object.keys(FORMATS) as Format[]).map((f) => ({
+                value: f,
+                label: FORMATS[f].label,
+              }))}
+              onChange={setFormat}
+            />
+          </Field>
+          <Field label="Value" htmlFor={id} hint={spec.hint} error={error}>
+            <Input
+              id={id}
+              value={text}
+              maxLength={80}
+              placeholder={spec.example}
+              inputMode={
+                format === "CODE128" || format === "CODE39" ? "text" : "numeric"
+              }
+              aria-invalid={!!error || undefined}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </Field>
         </div>
-      </main>
-
-      <Footer />
+      </Panel>
+      <Panel>
+        {ready ? (
+          <div
+            ref={previewRef}
+            className="flex min-h-48 items-center justify-center rounded-lg border bg-white p-4 [&_svg]:h-auto [&_svg]:max-w-full"
+          >
+            <Barcode
+              value={format === "CODE39" ? value.toUpperCase() : value}
+              format={format}
+              background="#ffffff"
+              lineColor="#000000"
+              width={2}
+              height={90}
+              fontSize={16}
+            />
+          </div>
+        ) : (
+          <EmptyState icon={BarcodeIcon}>
+            Your barcode appears here when the value is complete.
+          </EmptyState>
+        )}
+        <Button className="mt-4 w-full" disabled={!ready} onClick={download}>
+          <Download /> Download PNG
+        </Button>
+        {exportError && (
+          <div className="mt-4">
+            <Notice tone="error">{exportError}</Notice>
+          </div>
+        )}
+      </Panel>
     </div>
   )
 }
