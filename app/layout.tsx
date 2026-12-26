@@ -19,13 +19,6 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   ...constructMetadata(),
   manifest: "/manifest.webmanifest",
-  icons: {
-    icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/favicon.svg", type: "image/svg+xml" },
-    ],
-    apple: [{ url: "/icon.svg", sizes: "180x180", type: "image/svg+xml" }],
-  },
 }
 
 const rubik = Rubik({ subsets: ["latin"], variable: "--font-sans" })
@@ -33,6 +26,8 @@ const rubik = Rubik({ subsets: ["latin"], variable: "--font-sans" })
 const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
+  // Only some tools show code, so do not fetch it up front.
+  preload: false,
 })
 
 export default function RootLayout({

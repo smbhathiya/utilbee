@@ -7,6 +7,18 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+/** Loads an image file without keeping its temporary address around. */
+export async function loadImageFile(file: Blob) {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await loadImage(url)
+    await img.decode().catch(() => {}) // drawable before the address is freed
+    return img
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 /** Natural size, with a fallback for SVGs that declare no dimensions. */
 export function imageSize(img: HTMLImageElement) {
   return { width: img.naturalWidth || 512, height: img.naturalHeight || 512 }
@@ -21,6 +33,25 @@ export function createCanvas(width: number, height: number) {
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = "high"
   return { canvas, ctx }
+}
+
+/** Hands canvas memory back now; Safari in particular keeps it for long. */
+export function freeCanvas(canvas: HTMLCanvasElement) {
+  canvas.width = 0
+  canvas.height = 0
+}
+
+/** A small copy for lists, so full-size photos do not stay in memory. */
+export async function createThumbnail(img: HTMLImageElement, max = 192) {
+  const size = imageSize(img)
+  const scale = Math.min(1, max / Math.max(size.width, size.height))
+  const width = Math.max(1, Math.round(size.width * scale))
+  const height = Math.max(1, Math.round(size.height * scale))
+  const { canvas, ctx } = createCanvas(width, height)
+  ctx.drawImage(img, 0, 0, width, height)
+  const blob = await canvasToBlob(canvas, "image/png")
+  freeCanvas(canvas)
+  return blob
 }
 
 export function canvasToBlob(
@@ -174,7 +205,9 @@ export async function svgToPng(
     ctx.fillStyle = "#ffffff"
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(img, padding, padding, width, height)
-    return await canvasToBlob(canvas, "image/png")
+    const blob = await canvasToBlob(canvas, "image/png")
+    freeCanvas(canvas)
+    return blob
   } finally {
     URL.revokeObjectURL(url)
   }

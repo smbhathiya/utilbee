@@ -1,45 +1,57 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import Image from "next/image"
-import Link from "next/link"
-import { Menu, Search, X } from "lucide-react"
-import { Dialog } from "radix-ui"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
+import dynamic from "next/dynamic"
+import { Menu, Search } from "lucide-react"
 
-import { CommandMenu } from "@/components/command-menu"
+import { Brand } from "@/components/brand"
 import { Footer } from "@/components/footer"
 import { ModeToggle } from "@/components/mode-toggle"
-import { CategoryMenus, ToolSheet } from "@/components/site-nav"
+import { CategoryMenus } from "@/components/site-nav"
 import { Button } from "@/components/ui/button"
 
-function Brand({ onClick }: { onClick?: () => void }) {
-  return (
-    <Link
-      href="/"
-      onClick={onClick}
-      className="flex min-h-11 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      <Image src="/logo.svg" alt="" width={32} height={32} priority />
-      <span className="text-lg font-semibold tracking-tight">UtilBEE</span>
-    </Link>
-  )
-}
+// Most visits never open these, so their code waits for the first use.
+const CommandMenu = dynamic(() => import("@/components/command-menu"), {
+  ssr: false,
+})
+const MobileMenu = dynamic(() => import("@/components/mobile-menu"), {
+  ssr: false,
+})
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [overlay, setOverlay] = useState<"menu" | "search" | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+
+  const open = (next: "menu" | "search") => {
+    opener.current = document.activeElement as HTMLElement | null
+    setOverlay(next)
+  }
+  const close = () => {
+    setOverlay(null)
+    // Give focus back once the dialog has let go of it.
+    setTimeout(() => opener.current?.focus({ preventScroll: true }), 0)
+  }
+
+  const toggleSearch = useEffectEvent(() => {
+    if (overlay === "search") close()
+    else if (overlay === "menu") setOverlay("search")
+    else open("search")
+  })
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
-        setMenuOpen(false)
-        setSearchOpen((open) => !open)
+        toggleSearch()
       }
     }
-    // Close the sheet if the window grows into the desktop layout.
+    // Close the menu if the window grows into the desktop layout.
     const desktop = window.matchMedia("(min-width: 64rem)")
-    const onResize = () => desktop.matches && setMenuOpen(false)
+    const onResize = () => {
+      if (desktop.matches) {
+        setOverlay((current) => (current === "menu" ? null : current))
+      }
+    }
 
     window.addEventListener("keydown", onKeyDown)
     desktop.addEventListener("change", onResize)
@@ -67,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setSearchOpen(true)}
+              onClick={() => open("search")}
               className="mr-1 hidden h-10 w-48 items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 xl:flex"
             >
               <Search className="size-4" aria-hidden />
@@ -78,48 +90,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               variant="ghost"
               size="icon"
               aria-label="Search tools"
-              onClick={() => setSearchOpen(true)}
+              onClick={() => open("search")}
               className="xl:hidden"
             >
               <Search className="size-5" />
             </Button>
             <ModeToggle />
-            <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>
-              <Dialog.Trigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Open tool menu"
-                  className="-mr-2 lg:hidden"
-                >
-                  <Menu className="size-5" />
-                </Button>
-              </Dialog.Trigger>
-              <Dialog.Portal>
-                <Dialog.Content
-                  aria-describedby={undefined}
-                  className="fixed inset-0 z-50 flex flex-col bg-background outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
-                >
-                  <Dialog.Title className="sr-only">Tool menu</Dialog.Title>
-                  <div className="flex h-16 shrink-0 items-center justify-between border-b px-4 sm:px-6">
-                    <Brand onClick={() => setMenuOpen(false)} />
-                    <Dialog.Close asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Close menu"
-                        className="-mr-2"
-                      >
-                        <X className="size-5" />
-                      </Button>
-                    </Dialog.Close>
-                  </div>
-                  <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-10 sm:px-6">
-                    <ToolSheet onNavigate={() => setMenuOpen(false)} />
-                  </div>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Open tool menu"
+              onClick={() => open("menu")}
+              className="-mr-2 lg:hidden"
+            >
+              <Menu className="size-5" />
+            </Button>
           </div>
         </div>
       </header>
@@ -133,7 +118,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
       <Footer />
 
-      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
+      {overlay === "search" && <CommandMenu onClose={close} />}
+      {overlay === "menu" && <MobileMenu onClose={close} />}
     </div>
   )
 }

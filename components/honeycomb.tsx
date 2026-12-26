@@ -37,6 +37,7 @@ export function Honeycomb({ query }: { query: string }) {
               <Link
                 key={tool.id}
                 href={tool.href}
+                prefetch={false}
                 tabIndex={-1}
                 title={tool.name}
                 className={cn(

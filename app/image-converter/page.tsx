@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Download, Loader2, Trash2 } from "lucide-react"
 
+import { BlobImage } from "@/components/tool/blob-image"
 import {
   Notice,
   Panel,
@@ -21,6 +22,7 @@ import {
   drawContained,
   encodeBmp,
   encodeIco,
+  freeCanvas,
   imageSize,
 } from "@/lib/image"
 
@@ -81,6 +83,7 @@ async function convert(
       )
     }
   }
+  freeCanvas(canvas)
   return { blob, name: `${baseName(file.name)}.${FORMATS[format].ext}` }
 }
 
@@ -203,12 +206,12 @@ export default function ImageConverter() {
                 className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
               >
                 <div className="size-14 shrink-0 overflow-hidden rounded-md checkerboard">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.url}
-                    alt=""
-                    className="size-full object-contain"
-                  />
+                  {item.thumbnail && (
+                    <BlobImage
+                      blob={item.thumbnail}
+                      className="size-full object-contain"
+                    />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="truncate font-medium" title={item.file.name}>

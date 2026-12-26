@@ -17,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { useSpaceKey } from "@/hooks/use-space-key"
 import { downloadBlob } from "@/lib/files"
-import { canvasToBlob, createCanvas, loadImage } from "@/lib/image"
+import { canvasToBlob, createCanvas, freeCanvas, loadImage } from "@/lib/image"
 import { cn } from "@/lib/utils"
 
 const MAX_POINTS = 12
@@ -116,6 +116,7 @@ function BlobGenerator() {
       const { canvas, ctx } = createCanvas(1000, 1000)
       ctx.drawImage(img, 0, 0, 1000, 1000)
       downloadBlob(await canvasToBlob(canvas, "image/png"), "blob.png")
+      freeCanvas(canvas)
       setError(false)
     } catch {
       setError(true)

@@ -10,7 +10,6 @@ import {
   Loader2,
   Trash2,
 } from "lucide-react"
-import { PDFDocument } from "pdf-lib"
 
 import { Notice, Panel, StatList } from "@/components/tool/controls"
 import { Dropzone } from "@/components/tool/dropzone"
@@ -29,13 +28,7 @@ import {
   isPdfFile,
   moveItem,
 } from "@/lib/files"
-import {
-  addImagePage,
-  embedImageFile,
-  openPdf,
-  pdfBlob,
-  pdfErrorMessage,
-} from "@/lib/pdf"
+import { errorText, prepareImage, runPdfJob, type PdfPart } from "@/lib/pdf"
 import { cn } from "@/lib/utils"
 
 interface Item {
@@ -79,10 +72,11 @@ export default function PDFMerger() {
       if (item.isImage) continue
       let update: Partial<Item>
       try {
-        const pdf = await openPdf(await item.file.arrayBuffer())
-        update = { pages: pdf.getPageCount() }
+        update = {
+          pages: await runPdfJob({ type: "count", file: item.file }),
+        }
       } catch (err) {
-        update = { pages: 0, error: pdfErrorMessage(err, item.file.name) }
+        update = { pages: 0, error: errorText(err) }
       }
       setItems((list) =>
         list.map((i) => (i.id === item.id ? { ...i, ...update } : i))
@@ -93,23 +87,18 @@ export default function PDFMerger() {
   const merge = async () => {
     setMerging(true)
     setError(null)
-    let current = ""
     try {
-      const merged = await PDFDocument.create()
-      for (const item of items) {
-        current = item.file.name
-        if (item.isImage) {
-          addImagePage(merged, await embedImageFile(merged, item.file), 0)
-        } else {
-          const source = await openPdf(await item.file.arrayBuffer())
-          const pages = await merged.copyPages(source, source.getPageIndices())
-          pages.forEach((page) => merged.addPage(page))
-        }
+      const parts: PdfPart[] = []
+      for (const { file, isImage } of items) {
+        parts.push(
+          isImage
+            ? { kind: "image", image: await prepareImage(file), rotation: 0 }
+            : { kind: "file", file }
+        )
       }
-      setResult(pdfBlob(await merged.save()))
+      setResult(await runPdfJob({ type: "build", parts }))
     } catch (err) {
-      console.error(err)
-      setError(pdfErrorMessage(err, current))
+      setError(errorText(err))
     } finally {
       setMerging(false)
     }

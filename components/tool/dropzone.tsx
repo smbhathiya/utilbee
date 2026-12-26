@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { Loader2, Upload } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -29,6 +29,18 @@ export function Dropzone({
     if (!list?.length || loading) return
     onFiles(multiple ? Array.from(list) : [list[0]])
   }
+
+  // Copied files and screenshots can be pasted anywhere on the page.
+  const onPaste = useEffectEvent((e: ClipboardEvent) => {
+    if (!e.clipboardData?.files.length) return
+    e.preventDefault()
+    pass(e.clipboardData.files)
+  })
+  useEffect(() => {
+    const listener = (e: ClipboardEvent) => onPaste(e)
+    window.addEventListener("paste", listener)
+    return () => window.removeEventListener("paste", listener)
+  }, [])
 
   return (
     <div

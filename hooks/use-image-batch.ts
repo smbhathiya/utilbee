@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { createId, isImageFile } from "@/lib/files"
-import { imageSize, loadImage } from "@/lib/image"
+import { createThumbnail, imageSize, loadImageFile } from "@/lib/image"
 
 export interface ImageResult {
   blob: Blob
@@ -11,7 +11,7 @@ export interface ImageResult {
 export interface BatchItem<S> {
   id: string
   file: File
-  url: string
+  thumbnail?: Blob
   width: number
   height: number
   settings: S
@@ -35,15 +35,11 @@ export function useImageBatch<S>(
   const [skipped, setSkipped] = useState<string[]>([])
   const queue = useRef(Promise.resolve())
   const latest = useRef(new Map<string, number>())
-  const urls = useRef(new Set<string>())
+  const measured = useRef(new Set<string>())
 
   useEffect(() => {
     const jobs = latest.current
-    const created = urls.current
-    return () => {
-      jobs.clear()
-      created.forEach((url) => URL.revokeObjectURL(url))
-    }
+    return () => jobs.clear() // makes every waiting job stale
   }, [])
 
   const patch = (id: string, update: Partial<BatchItem<S>>) =>
@@ -60,11 +56,14 @@ export function useImageBatch<S>(
     queue.current = queue.current.then(async () => {
       if (isStale()) return
       try {
-        const img = await loadImage(item.url)
-        const result = await process(img, item.file, settings)
-        if (!isStale()) {
-          patch(item.id, { ...imageSize(img), result, busy: false })
+        const img = await loadImageFile(item.file)
+        if (!measured.current.has(item.id)) {
+          const thumbnail = await createThumbnail(img)
+          measured.current.add(item.id)
+          patch(item.id, { ...imageSize(img), thumbnail })
         }
+        const result = await process(img, item.file, settings)
+        if (!isStale()) patch(item.id, { result, busy: false })
       } catch (err) {
         if (isStale()) return
         const error =
@@ -74,12 +73,6 @@ export function useImageBatch<S>(
     })
   }
 
-  const release = (item: BatchItem<S>) => {
-    latest.current.delete(item.id)
-    urls.current.delete(item.url)
-    URL.revokeObjectURL(item.url)
-  }
-
   return {
     items,
     skipped,
@@ -87,19 +80,14 @@ export function useImageBatch<S>(
     add(files: File[], settings: S) {
       const accepted = files.filter(isImageFile)
       setSkipped(files.filter((f) => !isImageFile(f)).map((f) => f.name))
-      const added = accepted.map<BatchItem<S>>((file) => {
-        const url = URL.createObjectURL(file)
-        urls.current.add(url)
-        return {
-          id: createId(),
-          file,
-          url,
-          width: 0,
-          height: 0,
-          settings,
-          busy: true,
-        }
-      })
+      const added = accepted.map<BatchItem<S>>((file) => ({
+        id: createId(),
+        file,
+        width: 0,
+        height: 0,
+        settings,
+        busy: true,
+      }))
       setItems((list) => [...list, ...added])
       added.forEach((item) => run(item, settings))
     },
@@ -108,11 +96,11 @@ export function useImageBatch<S>(
       items.forEach((item) => run(item, settings))
     },
     remove(item: BatchItem<S>) {
-      release(item)
+      latest.current.delete(item.id)
       setItems((list) => list.filter((i) => i.id !== item.id))
     },
     clear() {
-      items.forEach(release)
+      latest.current.clear()
       setItems([])
     },
   }

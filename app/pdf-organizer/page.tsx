@@ -10,8 +10,8 @@ import {
   RotateCw,
   Trash2,
 } from "lucide-react"
-import { degrees, PDFDocument } from "pdf-lib"
 
+import { BlobImage, PageThumbnail } from "@/components/tool/blob-image"
 import { Notice } from "@/components/tool/controls"
 import { Dropzone } from "@/components/tool/dropzone"
 import {
@@ -24,24 +24,23 @@ import { Button } from "@/components/ui/button"
 import { useDragSort } from "@/hooks/use-drag-sort"
 import { createId, isImageFile, isPdfFile, moveItem } from "@/lib/files"
 import {
-  addImagePage,
-  embedImageFile,
-  openPdf,
-  pdfBlob,
-  pdfErrorMessage,
-  renderThumbnails,
+  errorText,
+  PdfPreview,
+  prepareImage,
+  runPdfJob,
+  type PdfPart,
 } from "@/lib/pdf"
+import { createThumbnail, loadImageFile } from "@/lib/image"
 import { cn } from "@/lib/utils"
 
 interface PageItem {
   id: string
-  sourceId: string
   file: File
-  isImage: boolean
   pageIndex: number
   rotation: number
   selected: boolean
-  thumbnail?: string
+  /** PDF pages share their file's preview; images carry a small copy. */
+  preview: PdfPreview | Blob
 }
 
 export default function PDFOrganizer() {
@@ -51,18 +50,25 @@ export default function PDFOrganizer() {
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Blob | null>(null)
 
-  const session = useRef(0) // clearing or leaving stops running previews
-  const urls = useRef(new Set<string>())
-  const stopPreviews = () => {
-    session.current++
-  }
+  const session = useRef(0) // tells slow file reads that the list was cleared
+  const previews = useRef(new Set<PdfPreview>())
   useEffect(() => {
-    const created = urls.current
-    return () => {
-      stopPreviews()
-      created.forEach((url) => URL.revokeObjectURL(url))
-    }
-  }, [])
+    // Close files whose last page was removed.
+    const used = new Set(
+      pages.map((p) => p.preview).filter((p) => p instanceof PdfPreview)
+    )
+    previews.current.forEach((preview) => {
+      if (!used.has(preview)) preview.close()
+    })
+    previews.current = used
+  }, [pages])
+  useEffect(
+    () => () => {
+      session.current++
+      previews.current.forEach((preview) => preview.close())
+    },
+    []
+  )
 
   /** Any edit makes the last exported file out of date. */
   const change = (next: (pages: PageItem[]) => PageItem[]) => {
@@ -82,35 +88,32 @@ export default function PDFOrganizer() {
     setError(null)
     const id = session.current
     const added: PageItem[] = []
-    const previews: { sourceId: string; bytes: Uint8Array }[] = []
     const problems: string[] = []
 
     for (const file of files) {
-      const sourceId = createId()
-      const create = (pageIndex: number, isImage: boolean): PageItem => ({
-        id: createId(),
-        sourceId,
-        file,
-        isImage,
-        pageIndex,
-        rotation: 0,
-        selected: true,
-      })
-      if (isPdfFile(file)) {
-        try {
-          const bytes = new Uint8Array(await file.arrayBuffer())
-          const count = (await openPdf(bytes)).getPageCount()
-          for (let i = 0; i < count; i++) added.push(create(i, false))
-          previews.push({ sourceId, bytes })
-        } catch (err) {
-          problems.push(pdfErrorMessage(err, file.name))
+      const create = (pageIndex: number, preview: PageItem["preview"]) =>
+        added.push({
+          id: createId(),
+          file,
+          pageIndex,
+          preview,
+          rotation: 0,
+          selected: true,
+        })
+      try {
+        if (isPdfFile(file)) {
+          const count = await runPdfJob({ type: "count", file })
+          const preview = new PdfPreview(file)
+          for (let i = 0; i < count; i++) create(i, preview)
+        } else if (isImageFile(file)) {
+          create(0, await createThumbnail(await loadImageFile(file), 320))
+        } else {
+          problems.push(`"${file.name}" is not a PDF or an image.`)
         }
-      } else if (isImageFile(file)) {
-        const url = URL.createObjectURL(file)
-        urls.current.add(url)
-        added.push({ ...create(0, true), thumbnail: url })
-      } else {
-        problems.push(`"${file.name}" is not a PDF or an image.`)
+      } catch (err) {
+        problems.push(
+          isPdfFile(file) ? errorText(err) : `"${file.name}" could not be read.`
+        )
       }
     }
 
@@ -118,25 +121,10 @@ export default function PDFOrganizer() {
     if (session.current !== id) return
     change((list) => [...list, ...added])
     if (problems.length) setError(problems.join(" "))
-
-    for (const { sourceId, bytes } of previews) {
-      await renderThumbnails(
-        bytes,
-        () => session.current !== id,
-        (page, thumbnail) =>
-          setPages((list) =>
-            list.map((p) =>
-              p.sourceId === sourceId && p.pageIndex === page - 1
-                ? { ...p, thumbnail }
-                : p
-            )
-          )
-      )
-    }
   }
 
   const clear = () => {
-    stopPreviews()
+    session.current++
     change(() => [])
     setError(null)
   }
@@ -146,32 +134,18 @@ export default function PDFOrganizer() {
   const exportPdf = async () => {
     setBusy(true)
     setError(null)
-    let current = ""
     try {
-      const output = await PDFDocument.create()
-      const sources = new Map<string, PDFDocument>()
-      for (const page of chosen) {
-        current = page.file.name
-        if (page.isImage) {
-          const image = await embedImageFile(output, page.file)
-          addImagePage(output, image, page.rotation)
-          continue
-        }
-        let source = sources.get(page.sourceId)
-        if (!source) {
-          source = await openPdf(await page.file.arrayBuffer())
-          sources.set(page.sourceId, source)
-        }
-        const [copy] = await output.copyPages(source, [page.pageIndex])
-        copy.setRotation(
-          degrees((copy.getRotation().angle + page.rotation) % 360)
+      const parts: PdfPart[] = []
+      for (const { file, preview, pageIndex, rotation } of chosen) {
+        parts.push(
+          preview instanceof PdfPreview
+            ? { kind: "page", file, index: pageIndex, rotation }
+            : { kind: "image", image: await prepareImage(file), rotation }
         )
-        output.addPage(copy)
       }
-      setResult(pdfBlob(await output.save()))
+      setResult(await runPdfJob({ type: "build", parts }))
     } catch (err) {
-      console.error(err)
-      setError(pdfErrorMessage(err, current))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -231,6 +205,17 @@ export default function PDFOrganizer() {
           <ol className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-5">
             {pages.map((page, i) => {
               const name = `page ${i + 1}`
+              const picture = {
+                // A sideways page has to shrink to stay in frame.
+                style: {
+                  rotate: `${page.rotation}deg`,
+                  scale: page.rotation % 180 ? 0.75 : 1,
+                },
+                className: cn(
+                  "size-full object-contain",
+                  !page.selected && "opacity-40"
+                ),
+              }
               return (
                 <li
                   key={page.id}
@@ -251,24 +236,17 @@ export default function PDFOrganizer() {
                     }
                     className="relative grid aspect-3/4 w-full place-items-center overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
-                    {page.thumbnail ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={page.thumbnail}
-                        alt=""
-                        draggable={false}
-                        style={{
-                          rotate: `${page.rotation}deg`,
-                          // A sideways page has to shrink to stay in frame.
-                          scale: page.rotation % 180 ? 0.75 : 1,
-                        }}
-                        className={cn(
-                          "size-full object-contain",
-                          !page.selected && "opacity-40"
-                        )}
+                    {page.preview instanceof PdfPreview ? (
+                      <PageThumbnail
+                        preview={page.preview}
+                        page={page.pageIndex + 1}
+                        {...picture}
+                        fallback={
+                          <FileText className="size-8 text-muted-foreground/50" />
+                        }
                       />
                     ) : (
-                      <FileText className="size-8 text-muted-foreground/50" />
+                      <BlobImage blob={page.preview} {...picture} />
                     )}
                     <span
                       className={cn(
@@ -287,7 +265,8 @@ export default function PDFOrganizer() {
                     <span className="font-medium tabular-nums">{i + 1}.</span>{" "}
                     <span className="text-muted-foreground">
                       {page.file.name}
-                      {!page.isImage && `, p. ${page.pageIndex + 1}`}
+                      {page.preview instanceof PdfPreview &&
+                        `, p. ${page.pageIndex + 1}`}
                     </span>
                   </p>
                   <div className="mt-1 grid grid-cols-4">

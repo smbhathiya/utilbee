@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { Check, Download, FileText, Scissors } from "lucide-react"
-import { PDFDocument } from "pdf-lib"
 
+import { PageThumbnail } from "@/components/tool/blob-image"
 import { Field, Notice, Panel, Segmented } from "@/components/tool/controls"
 import { Dropzone } from "@/components/tool/dropzone"
 import {
@@ -20,7 +20,7 @@ import {
   formatBytes,
   isPdfFile,
 } from "@/lib/files"
-import { openPdf, pdfBlob, pdfErrorMessage, renderThumbnails } from "@/lib/pdf"
+import { errorText, PdfPreview, runPdfJob } from "@/lib/pdf"
 import { formatPageRange, parsePageRange } from "@/lib/page-range"
 import { cn } from "@/lib/utils"
 
@@ -38,19 +38,13 @@ export default function PDFSplitter() {
   const [reading, setReading] = useState(false)
   const [mode, setMode] = useState<Mode>("extract")
   const [range, setRange] = useState("")
-  const [thumbnails, setThumbnails] = useState<Record<number, string>>({})
+  const [preview, setPreview] = useState<PdfPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [zipping, setZipping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outputs, setOutputs] = useState<Output[]>([])
 
-  const job = useRef(0) // a newer file or leaving the page stops old previews
-  useEffect(
-    () => () => {
-      job.current++
-    },
-    []
-  )
+  useEffect(() => () => preview?.close(), [preview])
 
   const { pages: selected, error: rangeError } = parsePageRange(
     range,
@@ -58,10 +52,9 @@ export default function PDFSplitter() {
   )
 
   const reset = () => {
-    job.current++
     setFile(null)
     setRange("")
-    setThumbnails({})
+    setPreview(null)
     setOutputs([])
     setError(null)
   }
@@ -73,19 +66,12 @@ export default function PDFSplitter() {
       return
     }
     setReading(true)
-    const id = job.current
     try {
-      const bytes = new Uint8Array(await next.arrayBuffer())
-      const pdf = await openPdf(bytes)
-      setPageCount(pdf.getPageCount())
+      setPageCount(await runPdfJob({ type: "count", file: next }))
+      setPreview(new PdfPreview(next))
       setFile(next)
-      void renderThumbnails(
-        bytes,
-        () => job.current !== id,
-        (page, url) => setThumbnails((prev) => ({ ...prev, [page]: url }))
-      )
     } catch (err) {
-      setError(pdfErrorMessage(err, next.name))
+      setError(errorText(err))
     } finally {
       setReading(false)
     }
@@ -111,37 +97,31 @@ export default function PDFSplitter() {
     setError(null)
     setOutputs([])
     try {
-      const source = await openPdf(await file.arrayBuffer())
       const name = baseName(file.name)
-      const extract = async (pages: number[]) => {
-        const pdf = await PDFDocument.create()
-        const copies = await pdf.copyPages(
-          source,
-          pages.map((p) => p - 1)
-        )
-        copies.forEach((page) => pdf.addPage(page))
-        return pdfBlob(await pdf.save())
-      }
-
       if (mode === "extract") {
-        setOutputs([
-          { name: `${name}-pages.pdf`, blob: await extract(selected) },
-        ])
+        const blob = await runPdfJob({
+          type: "build",
+          parts: selected.map((page) => ({
+            kind: "page",
+            file,
+            index: page - 1,
+            rotation: 0,
+          })),
+        })
+        setOutputs([{ name: `${name}-pages.pdf`, blob }])
       } else {
         const digits = String(pageCount).length
-        const list: Output[] = []
-        for (let page = 1; page <= pageCount; page++) {
-          list.push({
+        const blobs = await runPdfJob({ type: "split", file })
+        setOutputs(
+          blobs.map((blob, i) => ({
             // Leading zeros keep the files in page order in any folder.
-            name: `${name}-page-${String(page).padStart(digits, "0")}.pdf`,
-            blob: await extract([page]),
-          })
-        }
-        setOutputs(list)
+            name: `${name}-page-${String(i + 1).padStart(digits, "0")}.pdf`,
+            blob,
+          }))
+        )
       }
     } catch (err) {
-      console.error(err)
-      setError(pdfErrorMessage(err, file.name))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -218,15 +198,15 @@ export default function PDFSplitter() {
                   )}
                 >
                   <span className="grid aspect-3/4 place-items-center overflow-hidden rounded bg-muted">
-                    {thumbnails[page] ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={thumbnails[page]}
-                        alt=""
+                    {preview && (
+                      <PageThumbnail
+                        preview={preview}
+                        page={page}
                         className="size-full object-contain"
+                        fallback={
+                          <FileText className="size-8 text-muted-foreground/50" />
+                        }
                       />
-                    ) : (
-                      <FileText className="size-8 text-muted-foreground/50" />
                     )}
                   </span>
                   <span className="mt-2 block text-sm">{page}</span>

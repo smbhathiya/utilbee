@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Download, Eye, Loader2, Trash2 } from "lucide-react"
 
+import { BlobImage } from "@/components/tool/blob-image"
 import {
   Field,
   Notice,
@@ -17,7 +18,7 @@ import { Modal } from "@/components/tool/modal"
 import { Button } from "@/components/ui/button"
 import { useImageBatch } from "@/hooks/use-image-batch"
 import { baseName, downloadBlob, downloadZip, formatBytes } from "@/lib/files"
-import { canvasToBlob, createCanvas, imageSize } from "@/lib/image"
+import { canvasToBlob, createCanvas, freeCanvas, imageSize } from "@/lib/image"
 import { cn } from "@/lib/utils"
 
 type Preset = "smart" | "max" | "custom"
@@ -50,14 +51,16 @@ async function compress(
   const level =
     preset === "smart" ? 0.75 : preset === "max" ? 0.55 : quality / 100
 
-  const draw = (type: string) => {
+  const draw = async (type: string) => {
     const { canvas, ctx } = createCanvas(width, height)
     if (type === "image/jpeg") {
       ctx.fillStyle = "#ffffff"
       ctx.fillRect(0, 0, width, height)
     }
     ctx.drawImage(img, 0, 0, width, height)
-    return canvasToBlob(canvas, type, level)
+    const blob = await canvasToBlob(canvas, type, level)
+    freeCanvas(canvas)
+    return blob
   }
 
   const type = `image/${format === "auto" ? "webp" : format}`
@@ -84,19 +87,17 @@ function savedText(before: number, after: number) {
   return "Already small"
 }
 
-function Comparison({ before, after }: { before: string; after: Blob }) {
-  const [url] = useState(() => URL.createObjectURL(after))
+function Comparison({ before, after }: { before: Blob; after: Blob }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {[
-        { label: "Original", src: before },
-        { label: "Compressed", src: url },
+        { label: "Original", blob: before },
+        { label: "Compressed", blob: after },
       ].map((side) => (
         <figure key={side.label} className="min-w-0">
           <div className="rounded-lg border checkerboard">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={side.src}
+            <BlobImage
+              blob={side.blob}
               alt={side.label}
               className="mx-auto max-h-[35dvh] w-full object-contain sm:max-h-[60dvh]"
             />
@@ -261,12 +262,12 @@ export default function ImageCompressor() {
                   className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="size-14 shrink-0 overflow-hidden rounded-md checkerboard">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={item.url}
-                      alt=""
-                      className="size-full object-contain"
-                    />
+                    {item.thumbnail && (
+                      <BlobImage
+                        blob={item.thumbnail}
+                        className="size-full object-contain"
+                      />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate font-medium" title={item.file.name}>
@@ -337,7 +338,7 @@ export default function ImageCompressor() {
         className="max-w-5xl"
       >
         {preview?.result && (
-          <Comparison before={preview.url} after={preview.result.blob} />
+          <Comparison before={preview.file} after={preview.result.blob} />
         )}
       </Modal>
     </div>

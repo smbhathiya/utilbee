@@ -12,8 +12,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react"
-import { PDFString } from "pdf-lib"
 
+import { PageThumbnail } from "@/components/tool/blob-image"
 import { Field, Notice, Panel, Segmented } from "@/components/tool/controls"
 import { Dropzone } from "@/components/tool/dropzone"
 import { IconAction, RunButton } from "@/components/tool/file-parts"
@@ -22,11 +22,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { baseName, createId, downloadBlob, isPdfFile } from "@/lib/files"
 import {
-  openForPreview,
-  openPdf,
-  pdfBlob,
-  pdfErrorMessage,
-  renderThumbnail,
+  errorText,
+  PdfPreview,
+  runPdfJob,
   type PdfjsDocument,
   type PdfjsRenderTask,
 } from "@/lib/pdf"
@@ -77,22 +75,12 @@ function normalizeUrl(raw: string): string | null {
   }
 }
 
-/** These characters would end or break a text string inside a PDF. */
-const escapeForPdf = (url: string) =>
-  url.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\\/g, "%5C")
-
-async function addLinks(
-  file: File,
-  preview: PdfjsDocument,
-  links: LinkArea[]
-): Promise<Blob> {
-  const pdf = await openPdf(await file.arrayBuffer())
+/** Converts screen areas to PDF coordinates, then writes the links. */
+async function addLinks(file: File, doc: PdfjsDocument, links: LinkArea[]) {
+  const areas = []
   for (const link of links) {
-    const page = pdf.getPage(link.page - 1)
     // The viewport knows about page rotation and cropping.
-    const viewport = (await preview.getPage(link.page)).getViewport({
-      scale: 1,
-    })
+    const viewport = (await doc.getPage(link.page)).getViewport({ scale: 1 })
     const toPdf = (x: number, y: number) =>
       viewport.convertToPdfPoint(
         (x / 100) * viewport.width,
@@ -100,25 +88,18 @@ async function addLinks(
       )
     const [ax, ay] = toPdf(link.x, link.y)
     const [bx, by] = toPdf(link.x + link.width, link.y + link.height)
-    const annotation = pdf.context.obj({
-      Type: "Annot",
-      Subtype: "Link",
-      Rect: [
+    areas.push({
+      pageIndex: link.page - 1,
+      url: link.url,
+      rect: [
         Math.min(ax, bx),
         Math.min(ay, by),
         Math.max(ax, bx),
         Math.max(ay, by),
       ],
-      Border: [0, 0, 0],
-      A: {
-        Type: "Action",
-        S: "URI",
-        URI: PDFString.of(escapeForPdf(link.url)),
-      },
     })
-    page.node.addAnnot(pdf.context.register(annotation))
   }
-  return pdfBlob(await pdf.save())
+  return runPdfJob({ type: "links", file, links: areas })
 }
 
 function PageCanvas({
@@ -186,7 +167,7 @@ export default function PdfLinkEditor() {
   const urlId = useId()
   const [file, setFile] = useState<File | null>(null)
   const [doc, setDoc] = useState<PdfjsDocument | null>(null)
-  const [thumbnails, setThumbnails] = useState<Record<number, string>>({})
+  const [preview, setPreview] = useState<PdfPreview | null>(null)
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(1)
   const [mode, setMode] = useState<"edit" | "test">("edit")
@@ -204,21 +185,12 @@ export default function PdfLinkEditor() {
 
   const overlayRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
-  const session = useRef(0)
-  const openDoc = useRef<PdfjsDocument | null>(null)
-
-  const closeDoc = () => {
-    session.current++
-    void openDoc.current?.destroy()
-    openDoc.current = null
-  }
-  useEffect(() => closeDoc, [])
+  useEffect(() => () => preview?.close(), [preview])
 
   const reset = () => {
-    closeDoc()
     setFile(null)
     setDoc(null)
-    setThumbnails({})
+    setPreview(null)
     setPage(1)
     setZoom(1)
     setMode("edit")
@@ -233,46 +205,23 @@ export default function PdfLinkEditor() {
       setError("Choose a PDF file.")
       return
     }
-    const id = session.current
     setReading(true)
+    const nextPreview = new PdfPreview(next)
     try {
-      const bytes = new Uint8Array(await next.arrayBuffer())
-      await openPdf(bytes) // finds protected or damaged files early
-      let preview: PdfjsDocument
-      try {
-        preview = await openForPreview(bytes)
-      } catch (err) {
-        console.error(err)
-        setError(
+      await runPdfJob({ type: "count", file: next }) // finds locked files early
+      const nextDoc = await nextPreview.open().catch(() => {
+        throw new Error(
           "The page viewer could not be loaded. Check your connection, then try again."
         )
-        return
-      }
-      if (session.current !== id) {
-        void preview.destroy()
-        return
-      }
-      openDoc.current = preview
-      setDoc(preview)
+      })
+      setDoc(nextDoc)
+      setPreview(nextPreview)
       setFile(next)
-      void loadThumbnails(preview, id)
     } catch (err) {
-      setError(pdfErrorMessage(err, next.name))
+      nextPreview.close()
+      setError(errorText(err))
     } finally {
       setReading(false)
-    }
-  }
-
-  const loadThumbnails = async (preview: PdfjsDocument, id: number) => {
-    try {
-      for (let n = 1; n <= preview.numPages && session.current === id; n++) {
-        const url = await renderThumbnail(preview, n, 120)
-        if (session.current === id) {
-          setThumbnails((prev) => ({ ...prev, [n]: url }))
-        }
-      }
-    } catch (err) {
-      if (session.current === id) console.warn("Thumbnails failed:", err)
     }
   }
 
@@ -408,7 +357,7 @@ export default function PdfLinkEditor() {
       setExported(true)
     } catch (err) {
       console.error(err)
-      setError(pdfErrorMessage(err, file.name))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -594,11 +543,10 @@ export default function PdfLinkEditor() {
                       )}
                     >
                       <span className="block aspect-3/4 overflow-hidden rounded-sm bg-muted">
-                        {thumbnails[n] && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={thumbnails[n]}
-                            alt=""
+                        {preview && (
+                          <PageThumbnail
+                            preview={preview}
+                            page={n}
                             className="size-full object-contain"
                           />
                         )}

@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { ArrowDown, ArrowUp, FileImage, RotateCw, Trash2 } from "lucide-react"
-import { PageSizes, PDFDocument } from "pdf-lib"
 
+import { BlobImage } from "@/components/tool/blob-image"
 import { Notice, Panel, SelectField } from "@/components/tool/controls"
 import { Dropzone } from "@/components/tool/dropzone"
 import {
@@ -15,20 +15,20 @@ import {
 import { Button } from "@/components/ui/button"
 import { useDragSort } from "@/hooks/use-drag-sort"
 import { createId, formatBytes, isImageFile, moveItem } from "@/lib/files"
-import { imageSize, loadImage } from "@/lib/image"
-import { addImagePage, embedImageFile, pdfBlob } from "@/lib/pdf"
+import { createThumbnail, imageSize, loadImageFile } from "@/lib/image"
+import { errorText, prepareImage, runPdfJob, type PdfPart } from "@/lib/pdf"
 import { cn } from "@/lib/utils"
 
 interface Item {
   id: string
   file: File
-  url: string
+  thumbnail: Blob
   rotation: number
   width: number
   height: number
 }
 
-const A4 = PageSizes.A4 as [number, number]
+const A4: [number, number] = [595.28, 841.89]
 const PAGE_SIZES: Record<
   "fit" | "portrait" | "landscape",
   { label: string; size?: [number, number] }
@@ -46,12 +46,6 @@ export default function ImageToPDF() {
   const [result, setResult] = useState<Blob | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const urls = useRef(new Set<string>())
-  useEffect(() => {
-    const created = urls.current
-    return () => created.forEach((url) => URL.revokeObjectURL(url))
-  }, [])
-
   const change = (next: (items: Item[]) => Item[]) => {
     setItems(next)
     setResult(null)
@@ -66,14 +60,17 @@ export default function ImageToPDF() {
     const added: Item[] = []
     const failed: string[] = []
     for (const file of files) {
-      const url = URL.createObjectURL(file)
       try {
         if (!isImageFile(file)) throw new Error("Not an image")
-        const size = imageSize(await loadImage(url))
-        urls.current.add(url)
-        added.push({ id: createId(), file, url, rotation: 0, ...size })
+        const img = await loadImageFile(file)
+        added.push({
+          id: createId(),
+          file,
+          thumbnail: await createThumbnail(img),
+          rotation: 0,
+          ...imageSize(img),
+        })
       } catch {
-        URL.revokeObjectURL(url)
         failed.push(file.name)
       }
     }
@@ -85,18 +82,19 @@ export default function ImageToPDF() {
   const convert = async () => {
     setBusy(true)
     setError(null)
-    let current = ""
     try {
-      const pdf = await PDFDocument.create()
-      for (const item of items) {
-        current = item.file.name
-        const image = await embedImageFile(pdf, item.file)
-        addImagePage(pdf, image, item.rotation, PAGE_SIZES[pageSize].size)
+      const parts: PdfPart[] = []
+      for (const { file, rotation } of items) {
+        parts.push({
+          kind: "image",
+          image: await prepareImage(file),
+          rotation,
+          pageSize: PAGE_SIZES[pageSize].size,
+        })
       }
-      setResult(pdfBlob(await pdf.save()))
+      setResult(await runPdfJob({ type: "build", parts }))
     } catch (err) {
-      console.error(err)
-      setError(`"${current}" could not be added. Remove it and try again.`)
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -145,11 +143,8 @@ export default function ImageToPDF() {
                   )}
                 >
                   <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-md checkerboard">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={item.url}
-                      alt=""
-                      draggable={false}
+                    <BlobImage
+                      blob={item.thumbnail}
                       style={{ rotate: `${item.rotation}deg` }}
                       className="size-full object-contain"
                     />

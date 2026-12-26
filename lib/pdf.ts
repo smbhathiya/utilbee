@@ -1,6 +1,145 @@
-import { PDFDocument, degrees, type PDFImage } from "pdf-lib"
+import {
+  canvasToBlob,
+  createCanvas,
+  freeCanvas,
+  imageSize,
+  loadImageFile,
+} from "@/lib/image"
 
-import { canvasToBlob, createCanvas, imageSize, loadImage } from "@/lib/image"
+/* Editing: runs in a worker that only lives as long as its job. */
+
+export interface ImageSource {
+  name: string
+  type: "jpeg" | "png"
+  data: Blob
+}
+
+export type PdfPart =
+  | { kind: "file"; file: File }
+  | { kind: "page"; file: File; index: number; rotation: number }
+  | {
+      kind: "image"
+      image: ImageSource
+      rotation: number
+      pageSize?: [number, number]
+    }
+
+export interface PdfJobResults {
+  count: number
+  build: Blob
+  split: Blob[]
+  compress: Blob
+  links: Blob
+}
+
+export type PdfJob =
+  | { type: "count"; file: File }
+  | { type: "build"; parts: PdfPart[] }
+  | { type: "split"; file: File }
+  | { type: "compress"; file: File; removeDetails: boolean }
+  | {
+      type: "links"
+      file: File
+      links: { pageIndex: number; rect: number[]; url: string }[]
+    }
+
+export type PdfReply =
+  | { ok: true; result: PdfJobResults[PdfJob["type"]] }
+  | { ok: false; message: string }
+
+/** Runs one job. Rejects with a message that is ready to show. */
+export function runPdfJob<J extends PdfJob>(
+  job: J
+): Promise<PdfJobResults[J["type"]]> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./pdf.worker.ts", import.meta.url), {
+      type: "module",
+    })
+    worker.onmessage = (e: MessageEvent<PdfReply>) => {
+      worker.terminate()
+      if (e.data.ok) resolve(e.data.result as PdfJobResults[J["type"]])
+      else reject(new Error(e.data.message))
+    }
+    worker.onerror = () => {
+      worker.terminate()
+      reject(
+        new Error(
+          "The PDF tool stopped. Check your connection, or try smaller files."
+        )
+      )
+    }
+    worker.postMessage(job)
+  })
+}
+
+export const errorText = (err: unknown) =>
+  err instanceof Error ? err.message : "Something went wrong. Try again."
+
+/** EXIF orientation of a JPEG, 1 when upright or unknown. */
+function jpegOrientation(buffer: ArrayBuffer): number {
+  const view = new DataView(buffer)
+  let offset = 2
+  while (offset + 4 <= view.byteLength) {
+    const marker = view.getUint16(offset)
+    const size = view.getUint16(offset + 2)
+    if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) return 1
+    if (
+      marker === 0xffe1 &&
+      offset + 18 <= view.byteLength &&
+      view.getUint32(offset + 4) === 0x45786966 // "Exif"
+    ) {
+      const tiff = offset + 10
+      const little = view.getUint16(tiff) === 0x4949
+      const ifd = tiff + view.getUint32(tiff + 4, little)
+      if (ifd + 2 > view.byteLength) return 1
+      const count = view.getUint16(ifd, little)
+      for (let i = 0; i < count; i++) {
+        const entry = ifd + 2 + i * 12
+        if (entry + 10 > view.byteLength) return 1
+        if (view.getUint16(entry, little) === 0x0112) {
+          return view.getUint16(entry + 8, little)
+        }
+      }
+      return 1
+    }
+    offset += 2 + size
+  }
+  return 1
+}
+
+/**
+ * Turns any browser-readable image into a JPEG or PNG a PDF can hold.
+ * Files that already fit are passed on untouched, without loading them.
+ */
+export async function prepareImage(file: File): Promise<ImageSource> {
+  // The header is enough to know the format and orientation.
+  const head = await file.slice(0, 256 * 1024).arrayBuffer()
+  const bytes = new Uint8Array(head)
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8
+  const isPng = bytes[0] === 0x89 && bytes[1] === 0x50
+  // PDF viewers ignore EXIF, so sideways phone photos are redrawn upright.
+  if (isPng || (isJpeg && jpegOrientation(head) <= 1)) {
+    return { name: file.name, type: isPng ? "png" : "jpeg", data: file }
+  }
+
+  const type = isJpeg ? "jpeg" : "png"
+  let img: HTMLImageElement
+  try {
+    img = await loadImageFile(file)
+  } catch {
+    throw new Error(
+      `"${file.name}" could not be read. Remove it and try again.`
+    )
+  }
+  const { width, height } = imageSize(img)
+  const { canvas, ctx } = createCanvas(width, height)
+  ctx.drawImage(img, 0, 0, width, height)
+  const data = await canvasToBlob(canvas, `image/${type}`, 0.92)
+  freeCanvas(canvas)
+  return { name: file.name, type, data }
+}
+
+/* Viewing: pdf.js draws pages, in its own worker. */
 
 const PDFJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174"
 
@@ -21,6 +160,7 @@ export interface PdfjsPage {
     canvasContext: CanvasRenderingContext2D
     viewport: PdfjsViewport
   }) => PdfjsRenderTask
+  cleanup: () => void
 }
 
 export interface PdfjsDocument {
@@ -57,161 +197,59 @@ function loadPdfJs(): Promise<PdfjsLib> {
   return pdfjsPromise
 }
 
-/** Opens a PDF for on-screen rendering. */
-export async function openForPreview(bytes: Uint8Array) {
-  const pdfjs = await loadPdfJs()
-  // isEvalSupported: false stops crafted fonts from running code
-  // (CVE-2024-4367 affects this pdf.js version).
-  return pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false })
-    .promise
-}
+/** An open PDF that draws pages on request, one at a time. */
+export class PdfPreview {
+  private doc: Promise<PdfjsDocument> | null = null
+  private queue: Promise<unknown> = Promise.resolve()
+  private thumbnails = new Map<number, Blob>()
+  private closed = false
 
-export async function renderThumbnail(
-  doc: PdfjsDocument,
-  pageNumber: number,
-  targetWidth = 220
-) {
-  const page = await doc.getPage(pageNumber)
-  const base = page.getViewport({ scale: 1 })
-  const viewport = page.getViewport({ scale: targetWidth / base.width })
-  const { canvas, ctx } = createCanvas(
-    Math.ceil(viewport.width),
-    Math.ceil(viewport.height)
-  )
-  await page.render({ canvasContext: ctx, viewport }).promise
-  return canvas.toDataURL("image/jpeg", 0.75)
-}
+  constructor(private file: File) {}
 
-/** Renders thumbnails one by one until done or cancelled. Previews are a
- *  bonus, so a failure here never blocks the tool. */
-export async function renderThumbnails(
-  bytes: Uint8Array,
-  isCancelled: () => boolean,
-  onThumbnail: (pageNumber: number, dataUrl: string) => void
-) {
-  let doc: PdfjsDocument | null = null
-  try {
-    doc = await openForPreview(bytes)
-    for (let page = 1; page <= doc.numPages && !isCancelled(); page++) {
-      const dataUrl = await renderThumbnail(doc, page)
-      if (!isCancelled()) onThumbnail(page, dataUrl)
-    }
-  } catch (err) {
-    console.warn("Page previews are unavailable:", err)
-  } finally {
-    await doc?.destroy()
+  /** The document is only opened when something needs to be drawn. */
+  open(): Promise<PdfjsDocument> {
+    this.doc ??= (async () => {
+      const pdfjs = await loadPdfJs()
+      const data = new Uint8Array(await this.file.arrayBuffer())
+      // isEvalSupported: false stops crafted fonts from running code
+      // (CVE-2024-4367 affects this pdf.js version).
+      return pdfjs.getDocument({ data, isEvalSupported: false }).promise
+    })()
+    return this.doc
   }
-}
 
-/** Opens a PDF for editing. Rejects encrypted files, whose pages would
- *  otherwise be copied as blank or unreadable content. */
-export function openPdf(bytes: ArrayBuffer | Uint8Array) {
-  return PDFDocument.load(bytes)
-}
-
-export function pdfErrorMessage(err: unknown, fileName: string) {
-  const message = err instanceof Error ? err.message : ""
-  if (/encrypt|password/i.test(message)) {
-    return `"${fileName}" is password-protected. Remove the protection, then add it again.`
-  }
-  return `"${fileName}" could not be read. The file may be damaged.`
-}
-
-export function pdfBlob(bytes: Uint8Array) {
-  return new Blob([bytes as unknown as BlobPart], { type: "application/pdf" })
-}
-
-/** EXIF orientation of a JPEG, 1 when upright or unknown. */
-export function jpegOrientation(buffer: ArrayBuffer): number {
-  const view = new DataView(buffer)
-  if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return 1
-  let offset = 2
-  while (offset + 4 <= view.byteLength) {
-    const marker = view.getUint16(offset)
-    const size = view.getUint16(offset + 2)
-    if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) return 1
-    if (
-      marker === 0xffe1 &&
-      offset + 18 <= view.byteLength &&
-      view.getUint32(offset + 4) === 0x45786966 // "Exif"
-    ) {
-      const tiff = offset + 10
-      const little = view.getUint16(tiff) === 0x4949
-      const ifd = tiff + view.getUint32(tiff + 4, little)
-      if (ifd + 2 > view.byteLength) return 1
-      const count = view.getUint16(ifd, little)
-      for (let i = 0; i < count; i++) {
-        const entry = ifd + 2 + i * 12
-        if (entry + 10 > view.byteLength) return 1
-        if (view.getUint16(entry, little) === 0x0112) {
-          return view.getUint16(entry + 8, little)
-        }
+  /** Resolves to null when closed or no longer wanted. */
+  thumbnail(pageNumber: number, isWanted: () => boolean): Promise<Blob | null> {
+    const run = async () => {
+      const cached = this.thumbnails.get(pageNumber)
+      if (cached) return cached
+      if (this.closed || !isWanted()) return null
+      const page = await (await this.open()).getPage(pageNumber)
+      const base = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({ scale: 220 / base.width })
+      const { canvas, ctx } = createCanvas(
+        Math.ceil(viewport.width),
+        Math.ceil(viewport.height)
+      )
+      try {
+        await page.render({ canvasContext: ctx, viewport }).promise
+        const blob = await canvasToBlob(canvas, "image/jpeg", 0.75)
+        this.thumbnails.set(pageNumber, blob)
+        return blob
+      } finally {
+        freeCanvas(canvas)
+        page.cleanup()
       }
-      return 1
     }
-    offset += 2 + size
+    const result = this.queue.then(run)
+    this.queue = result.catch(() => {})
+    return result
   }
-  return 1
-}
 
-async function rasterize(file: File, type: "image/png" | "image/jpeg") {
-  const url = URL.createObjectURL(file)
-  try {
-    const img = await loadImage(url)
-    const { width, height } = imageSize(img)
-    const { canvas, ctx } = createCanvas(width, height)
-    ctx.drawImage(img, 0, 0, width, height)
-    return await (await canvasToBlob(canvas, type, 0.92)).arrayBuffer()
-  } finally {
-    URL.revokeObjectURL(url)
+  close() {
+    this.closed = true
+    this.thumbnails.clear()
+    void this.doc?.then((doc) => doc.destroy()).catch(() => {})
+    this.doc = null
   }
-}
-
-/** Embeds any browser-readable image, detected by content, not file name. */
-export async function embedImageFile(
-  pdf: PDFDocument,
-  file: File
-): Promise<PDFImage> {
-  const buffer = await file.arrayBuffer()
-  const head = new Uint8Array(buffer.slice(0, 4))
-  const isJpeg = head[0] === 0xff && head[1] === 0xd8
-  const isPng = head[0] === 0x89 && head[1] === 0x50
-
-  if (isJpeg) {
-    // PDF viewers ignore EXIF, so sideways phone photos are redrawn upright.
-    return pdf.embedJpg(
-      jpegOrientation(buffer) > 1 ? await rasterize(file, "image/jpeg") : buffer
-    )
-  }
-  return pdf.embedPng(isPng ? buffer : await rasterize(file, "image/png"))
-}
-
-/** Adds a page with the image centred and turned clockwise by `rotation`. */
-export function addImagePage(
-  pdf: PDFDocument,
-  image: PDFImage,
-  rotation: number,
-  pageSize?: [number, number]
-) {
-  const sideways = rotation % 180 !== 0
-  const turnedWidth = sideways ? image.height : image.width
-  const turnedHeight = sideways ? image.width : image.height
-  const [pageWidth, pageHeight] = pageSize ?? [turnedWidth, turnedHeight]
-  const scale = Math.min(pageWidth / turnedWidth, pageHeight / turnedHeight)
-  const width = image.width * scale
-  const height = image.height * scale
-
-  // pdf-lib turns counter-clockwise around the image's bottom-left corner,
-  // so work out where that corner lands when the image spins on its centre.
-  const angle = (-rotation * Math.PI) / 180
-  const cos = Math.cos(angle)
-  const sin = Math.sin(angle)
-  const page = pdf.addPage([pageWidth, pageHeight])
-  page.drawImage(image, {
-    x: pageWidth / 2 - (cos * width) / 2 + (sin * height) / 2,
-    y: pageHeight / 2 - (sin * width) / 2 - (cos * height) / 2,
-    width,
-    height,
-    rotate: degrees(-rotation),
-  })
 }

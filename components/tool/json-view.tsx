@@ -13,8 +13,8 @@ const COLORS = {
 const TOKEN =
   /("[^"\\]*(?:\\.[^"\\]*)*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
 
-// Coloring very large text would freeze the page.
-const HIGHLIGHT_LIMIT = 200_000
+// Showing millions of characters would freeze the page and fill memory.
+const DISPLAY_LIMIT = 200_000
 
 function highlight(json: string) {
   return json
@@ -34,14 +34,20 @@ function highlight(json: string) {
 }
 
 export const JsonText = memo(function JsonText({ text }: { text: string }) {
-  const className = "font-mono text-sm leading-relaxed whitespace-pre"
-  return text.length > HIGHLIGHT_LIMIT ? (
-    <pre className={className}>{text}</pre>
-  ) : (
-    <pre
-      className={className}
-      dangerouslySetInnerHTML={{ __html: highlight(text) }}
-    />
+  return (
+    <>
+      <pre
+        className="font-mono text-sm leading-relaxed whitespace-pre"
+        dangerouslySetInnerHTML={{
+          __html: highlight(text.slice(0, DISPLAY_LIMIT)),
+        }}
+      />
+      {text.length > DISPLAY_LIMIT && (
+        <p className="sticky left-0 mt-3 text-sm text-muted-foreground">
+          Only the beginning is shown. Copy and Download include everything.
+        </p>
+      )}
+    </>
   )
 })
 

@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { Download, ImageIcon } from "lucide-react"
 
+import { BlobImage } from "@/components/tool/blob-image"
 import {
   ColorField,
   CopyButton,
@@ -23,7 +24,7 @@ import {
   drawContained,
   encodeIco,
   imageSize,
-  loadImage,
+  loadImageFile,
 } from "@/lib/image"
 
 type Mode = "image" | "text" | "emoji"
@@ -44,7 +45,6 @@ interface Icon {
   filename: string
   size: number
   blob: Blob
-  url: string
 }
 
 const MASTER = 512
@@ -120,7 +120,6 @@ async function createIcons(design: Design): Promise<Icon[]> {
     filename,
     size,
     blob,
-    url: URL.createObjectURL(blob),
   })
   const pngs = await Promise.all(
     PNG_SIZES.map(async ({ filename, size }) =>
@@ -138,9 +137,6 @@ async function createIcons(design: Design): Promise<Icon[]> {
   )
   return [...pngs, toIcon("favicon.ico", 48, ico)]
 }
-
-const release = (icons: Icon[]) =>
-  icons.forEach((icon) => URL.revokeObjectURL(icon.url))
 
 export default function FaviconGenerator() {
   const textId = useId()
@@ -178,17 +174,10 @@ export default function FaviconGenerator() {
     [mode, image, text, emoji, fontSize, textColor, background, shape]
   )
 
-  // The last icons stay on screen until the new ones replace them.
-  const shown = useRef<Icon[]>([])
   useEffect(() => {
     let active = true
     createIcons(design)
-      .then((icons) => {
-        if (!active) return release(icons)
-        release(shown.current)
-        shown.current = icons
-        setResult({ design, icons })
-      })
+      .then((icons) => active && setResult({ design, icons }))
       .catch((err) => {
         console.error(err)
         if (active) setError("The icons could not be created.")
@@ -197,29 +186,17 @@ export default function FaviconGenerator() {
       active = false
     }
   }, [design])
-  useEffect(
-    () => () => {
-      release(shown.current)
-      shown.current = []
-    },
-    []
-  )
 
   const chooseImage = async ([file]: File[]) => {
-    const url = URL.createObjectURL(file)
     try {
       if (!isImageFile(file)) throw new Error("Not an image")
-      const next = await loadImage(url)
-      await next.decode().catch(() => {}) // drawable before its URL is freed
-      setImage(next)
+      setImage(await loadImageFile(file))
       setFileName(file.name)
       setError(null)
     } catch {
       setError(
         `"${file.name}" could not be read. Choose a PNG, JPG, SVG or WebP.`
       )
-    } finally {
-      URL.revokeObjectURL(url)
     }
   }
 
@@ -414,16 +391,14 @@ export default function FaviconGenerator() {
               <>
                 <div className="flex flex-wrap items-center gap-6 rounded-lg bg-muted p-4">
                   <div className="flex w-52 max-w-full items-center gap-2 rounded-t-lg border-b-2 border-primary bg-card px-3 py-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={smallest.url} alt="" className="size-4" />
+                    <BlobImage blob={smallest.blob} alt="" className="size-4" />
                     <span className="truncate text-sm">
                       {appName || "My web app"}
                     </span>
                   </div>
                   <div className="w-20 text-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={largest.url}
+                    <BlobImage
+                      blob={largest.blob}
                       alt="Icon preview"
                       className="mx-auto size-16 rounded-2xl"
                     />
@@ -439,9 +414,8 @@ export default function FaviconGenerator() {
                       className="flex items-center gap-3 py-2"
                     >
                       <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md checkerboard">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={icon.url}
+                        <BlobImage
+                          blob={icon.blob}
                           alt=""
                           className="max-h-full max-w-full"
                         />

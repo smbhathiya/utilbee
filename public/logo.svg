@@ -1,27 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <!-- Clean Solid Background -->
-  <rect width="512" height="512" rx="128" fill="#E11D48" />
-
-  <!-- Pure White Only Vector Geometry -->
-  <g transform="translate(256 256) scale(1.15)">
-    <!-- Outer Honeycomb Ring -->
-    <path d="M0 -150 L130 -75 L130 75 L0 150 L-130 75 L-130 -75 Z" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round" opacity="0.4" />
-
-    <!-- Bee Wings Left & Right -->
-    <path d="M-36 -45 C-110 -110 -110 -15 -36 -15 Z" fill="#FFFFFF" opacity="0.9" />
-    <path d="M36 -45 C110 -110 110 -15 36 -15 Z" fill="#FFFFFF" opacity="0.9" />
-
-    <!-- Bee Body & Central Hexagon -->
-    <path d="M0 -70 L60 -35 L60 35 L0 70 L-60 35 L-60 -35 Z" fill="#FFFFFF" />
-
-    <!-- Inner Stripes Cutout -->
-    <path d="M-45 -12 L45 -12" stroke="#E11D48" stroke-width="12" stroke-linecap="round" />
-    <path d="M-38 16 L38 16" stroke="#E11D48" stroke-width="12" stroke-linecap="round" />
-
-    <!-- Top Antennae -->
-    <circle cx="-30" cy="-90" r="10" fill="#FFFFFF" />
-    <circle cx="30" cy="-90" r="10" fill="#FFFFFF" />
-    <path d="M-20 -65 L-30 -82" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" />
-    <path d="M20 -65 L30 -82" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" />
+  <g transform="translate(0 1)">
+  <mask id="s">
+    <rect width="512" height="512" fill="#fff" />
+    <path d="M140 141H372M140 191H372" stroke="#000" stroke-width="22" />
+  </mask>
+  <path d="M85 116V312L256 411L427 312V116" stroke="#E11D48" stroke-width="74" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M256 74L336 120V212L256 258L176 212V120Z" fill="#FBBF24" stroke="#FBBF24" stroke-width="20" stroke-linejoin="round" mask="url(#s)" />
   </g>
 </svg>

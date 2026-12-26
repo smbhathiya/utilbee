@@ -109,19 +109,14 @@ function SearchPanel({ onSelect }: { onSelect: (tool: ToolItem) => void }) {
   )
 }
 
-export function CommandMenu({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
+/** Tool search. Loaded when first opened. */
+export default function CommandMenu({ onClose }: { onClose: () => void }) {
   const router = useRouter()
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 animate-in bg-black/50 fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
           className="fixed top-4 left-1/2 z-50 flex max-h-[min(36rem,80dvh)] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl outline-none sm:top-[12vh]"
@@ -129,7 +124,7 @@ export function CommandMenu({
           <Dialog.Title className="sr-only">Search tools</Dialog.Title>
           <SearchPanel
             onSelect={(tool) => {
-              onOpenChange(false)
+              onClose()
               router.push(tool.href)
             }}
           />
