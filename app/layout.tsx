@@ -1,15 +1,16 @@
-import { Geist_Mono, Inter } from "next/font/google"
+import { Geist_Mono, Rubik } from "next/font/google"
 import type { Metadata, Viewport } from "next"
 
 import "./globals.css"
+import { AppShell } from "@/components/app-shell"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 import { constructMetadata, getWebsiteJsonLd, SITE_CONFIG } from "@/lib/seo"
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+    { media: "(prefers-color-scheme: light)", color: "#fbf9fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#181215" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -23,13 +24,11 @@ export const metadata: Metadata = {
       { url: "/icon.svg", type: "image/svg+xml" },
       { url: "/favicon.svg", type: "image/svg+xml" },
     ],
-    apple: [
-      { url: "/icon.svg", sizes: "180x180", type: "image/svg+xml" },
-    ],
+    apple: [{ url: "/icon.svg", sizes: "180x180", type: "image/svg+xml" }],
   },
 }
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })
+const rubik = Rubik({ subsets: ["latin"], variable: "--font-sans" })
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
@@ -66,7 +65,7 @@ export default function RootLayout({
         "antialiased",
         fontMono.variable,
         "font-sans",
-        inter.variable
+        rubik.variable
       )}
     >
       <head>
@@ -80,7 +79,9 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <AppShell>{children}</AppShell>
+        </ThemeProvider>
       </body>
     </html>
   )

@@ -1,33 +1,10 @@
-import type { Metadata } from "next"
-import { getToolMetadata, getToolJsonLd, getToolBreadcrumbJsonLd } from "@/lib/seo"
+import { ToolPage } from "@/components/tool/tool-page"
+import { getToolMetadata } from "@/lib/seo"
 
 const TOOL_ID = "hash-generator"
 
-export const metadata: Metadata = getToolMetadata(TOOL_ID)
+export const metadata = getToolMetadata(TOOL_ID)
 
-export default function HashGeneratorLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  const jsonLd = getToolJsonLd(TOOL_ID)
-  const breadcrumbJsonLd = getToolBreadcrumbJsonLd(TOOL_ID)
-
-  return (
-    <>
-      {jsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
-      )}
-      {breadcrumbJsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-        />
-      )}
-      {children}
-    </>
-  )
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <ToolPage toolId={TOOL_ID}>{children}</ToolPage>
 }

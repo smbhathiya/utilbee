@@ -1,5 +1,11 @@
 import type { Metadata } from "next"
-import type { SoftwareApplication, WithContext, BreadcrumbList, WebSite } from "schema-dts"
+import pkg from "@/package.json"
+import type {
+  SoftwareApplication,
+  WithContext,
+  BreadcrumbList,
+  WebSite,
+} from "schema-dts"
 
 export const SITE_CONFIG = {
   name: "UtilBEE",
@@ -8,7 +14,7 @@ export const SITE_CONFIG = {
   description:
     "100% free & client-side online web tools suite for PDF operations, image compression, QR code generation, favicon studio, developer utilities, and health metrics. No file uploads or signup required.",
   url: "https://utilbee.bhathiya.dev",
-  ogImage: "https://utilbee.bhathiya.dev/og-image.png",
+  ogImage: "https://utilbee.bhathiya.dev/opengraph-image",
   author: "Bhathiya",
   authorUrl: "https://bhathiya.dev",
   twitterHandle: "@bhathiyadev",
@@ -98,7 +104,7 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
     name: "PDF Merger",
     title: "PDF Merger - Combine Multiple PDF Files Online Free",
     description:
-      "Merge multiple PDF documents into one seamless file with drag-and-drop ordering. Fast, 100% private, client-side processing with no upload limit.",
+      "Merge multiple PDF documents into one seamless file with drag-and-drop ordering. Fast, 100% private, client-side processing with no uploads.",
     keywords: [
       "pdf merger",
       "merge pdf",
@@ -134,7 +140,7 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
     name: "PDF Compressor",
     title: "PDF Compressor - Reduce PDF File Size Online Free",
     description:
-      "Optimize PDF object streams and reduce PDF file size up to 70% while maintaining crisp document readability. Client-side, fast, and secure.",
+      "Repack PDF files to remove wasted space without touching image or text quality. Works in your browser, so files are never uploaded.",
     keywords: [
       "pdf compressor",
       "compress pdf",
@@ -208,7 +214,8 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
   "favicon-generator": {
     id: "favicon-generator",
     name: "Favicon & App Icon Studio",
-    title: "Favicon & App Icon Studio - Generate favicon.ico, Apple Touch & Manifest",
+    title:
+      "Favicon & App Icon Studio - Generate favicon.ico, Apple Touch & Manifest",
     description:
       "Create complete modern favicon suites from images, text, or emojis. Generates multi-size favicon.ico, 192x192, 512x512 PNGs, site.webmanifest, and ready-to-use HTML tags.",
     keywords: [
@@ -353,9 +360,9 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
   "hash-generator": {
     id: "hash-generator",
     name: "Hash Generator",
-    title: "Hash Generator - SHA-256, SHA-512, MD5 & SHA-1 Online",
+    title: "Hash Generator - SHA-256, SHA-512 & SHA-1 Online",
     description:
-      "Generate cryptographic hashes (SHA-256, SHA-512, SHA-384, SHA-1, MD5) for any text securely in your browser using the Web Cryptography API.",
+      "Generate cryptographic hashes (SHA-256, SHA-512, SHA-1) for any text securely in your browser using the Web Cryptography API.",
     keywords: [
       "hash generator",
       "sha256 generator",
@@ -373,7 +380,7 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
     name: "JSON Formatter & Tree",
     title: "JSON Formatter & Validator - Pretty Print, Minify & Inspect JSON",
     description:
-      "Format, validate, repair, minify, and inspect JSON documents with interactive tree view, syntax error detection, search, and instant copying.",
+      "Format, validate, minify, and inspect JSON documents with an interactive tree view, syntax error detection, and instant copying.",
     keywords: [
       "json formatter",
       "json validator",
@@ -428,7 +435,8 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
   "water-intake": {
     id: "water-intake",
     name: "Water Intake Calculator",
-    title: "Daily Water Intake Calculator - Hydration Target by Weight & Activity",
+    title:
+      "Daily Water Intake Calculator - Hydration Target by Weight & Activity",
     description:
       "Calculate your personalized daily hydration requirement based on body weight, climate conditions, and exercise activity levels.",
     keywords: [
@@ -445,7 +453,8 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
   "ideal-weight": {
     id: "ideal-weight",
     name: "Ideal Body Weight Calculator",
-    title: "Ideal Body Weight Calculator - Clinical Formulas (Devine, Robinson, Miller)",
+    title:
+      "Ideal Body Weight Calculator - Clinical Formulas (Devine, Robinson, Miller)",
     description:
       "Calculate your ideal healthy body weight range across proven clinical medical formulas (Devine, Robinson, Miller, and Hamwi equations).",
     keywords: [
@@ -462,7 +471,8 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
   "pregnancy-due-date": {
     id: "pregnancy-due-date",
     name: "Pregnancy Due Date Calculator",
-    title: "Pregnancy Due Date Calculator - Estimated Delivery & Trimester Timeline",
+    title:
+      "Pregnancy Due Date Calculator - Estimated Delivery & Trimester Timeline",
     description:
       "Estimate your baby's due date based on Last Menstrual Period (LMP) or conception date with complete trimester breakdown and weekly milestones.",
     keywords: [
@@ -490,9 +500,10 @@ export function constructMetadata(
   } = {}
 ): Metadata {
   const url = custom.path ? `${SITE_CONFIG.url}${custom.path}` : SITE_CONFIG.url
-  const title = custom.title ? `${custom.title} | ${SITE_CONFIG.name}` : SITE_CONFIG.title
   const description = custom.description || SITE_CONFIG.description
-  const keywords = custom.keywords ? [...custom.keywords, ...SITE_CONFIG.keywords] : SITE_CONFIG.keywords
+  const keywords = custom.keywords
+    ? [...custom.keywords, ...SITE_CONFIG.keywords]
+    : SITE_CONFIG.keywords
   const ogImage = custom.ogImage || SITE_CONFIG.ogImage
 
   return {
@@ -534,7 +545,9 @@ export function constructMetadata(
           url: ogImage,
           width: 1200,
           height: 630,
-          alt: custom.title ? `${custom.title} - ${SITE_CONFIG.name}` : SITE_CONFIG.title,
+          alt: custom.title
+            ? `${custom.title} - ${SITE_CONFIG.name}`
+            : SITE_CONFIG.title,
         },
       ],
     },
@@ -562,7 +575,9 @@ export function getToolMetadata(toolId: string): Metadata {
   })
 }
 
-export function getToolJsonLd(toolId: string): WithContext<SoftwareApplication> | null {
+export function getToolJsonLd(
+  toolId: string
+): WithContext<SoftwareApplication> | null {
   const tool = TOOL_SEO_MAP[toolId]
   if (!tool) return null
 
@@ -592,12 +607,14 @@ export function getToolJsonLd(toolId: string): WithContext<SoftwareApplication> 
       logo: `${SITE_CONFIG.url}/icon.svg`,
     },
     softwareRequirements: "Requires WebAssembly & Modern JavaScript Support",
-    softwareVersion: "1.5.2",
+    softwareVersion: pkg.version,
     inLanguage: "en-US",
   }
 }
 
-export function getToolBreadcrumbJsonLd(toolId: string): WithContext<BreadcrumbList> | null {
+export function getToolBreadcrumbJsonLd(
+  toolId: string
+): WithContext<BreadcrumbList> | null {
   const tool = TOOL_SEO_MAP[toolId]
   if (!tool) return null
 
