@@ -1,4 +1,14 @@
-import { degrees, PDFDocument, PDFName, PDFRef, PDFString } from "pdf-lib"
+import {
+  degrees,
+  PDFDocument,
+  PDFName,
+  PDFRef,
+  PDFString,
+  rgb,
+  StandardFonts,
+  type PDFImage,
+  type PDFPage,
+} from "pdf-lib"
 
 import type {
   ImageSource,
@@ -6,6 +16,7 @@ import type {
   PdfJobResults,
   PdfPart,
   PdfReply,
+  Watermark,
 } from "@/lib/pdf"
 
 // pdf-lib only runs here, off the page, so large files never freeze the
@@ -29,6 +40,12 @@ async function toBlob(pdf: PDFDocument) {
   return new Blob([bytes as unknown as BlobPart], { type: "application/pdf" })
 }
 
+async function embedImage(pdf: PDFDocument, source: ImageSource) {
+  currentFile = source.name
+  const bytes = await source.data.arrayBuffer()
+  return source.type === "jpeg" ? pdf.embedJpg(bytes) : pdf.embedPng(bytes)
+}
+
 /** Adds a page with the image centred and turned clockwise by `rotation`. */
 async function addImagePage(
   pdf: PDFDocument,
@@ -36,12 +53,7 @@ async function addImagePage(
   rotation: number,
   pageSize?: [number, number]
 ) {
-  currentFile = source.name
-  const bytes = await source.data.arrayBuffer()
-  const image =
-    source.type === "jpeg"
-      ? await pdf.embedJpg(bytes)
-      : await pdf.embedPng(bytes)
+  const image = await embedImage(pdf, source)
 
   const sideways = rotation % 180 !== 0
   const turnedWidth = sideways ? image.height : image.width
@@ -156,6 +168,125 @@ async function addLinks(job: Extract<PdfJob, { type: "links" }>) {
   return toBlob(pdf)
 }
 
+/**
+ * A page as the reader sees it, after rotation and cropping. `place` turns a
+ * point measured from the visible bottom left corner into page coordinates.
+ */
+function visiblePage(page: PDFPage) {
+  const { x, y, width: w, height: h } = page.getCropBox()
+  const angle = ((page.getRotation().angle % 360) + 360) % 360
+  const sideways = angle % 180 !== 0
+  return {
+    angle,
+    width: sideways ? h : w,
+    height: sideways ? w : h,
+    place(vx: number, vy: number) {
+      if (angle === 90) return { x: x + w - vy, y: y + vx }
+      if (angle === 180) return { x: x + w - vx, y: y + h - vy }
+      if (angle === 270) return { x: x + vy, y: y + h - vx }
+      return { x: x + vx, y: y + vy }
+    },
+  }
+}
+
+function drawWatermark(page: PDFPage, image: PDFImage, mark: Watermark) {
+  const view = visiblePage(page)
+  const tilt = mark.diagonal ? Math.atan2(view.height, view.width) : 0
+  const room = mark.diagonal ? Math.hypot(view.width, view.height) : view.width
+  let width = room * mark.span
+  let height = (width * image.height) / image.width
+  // Short words would otherwise become taller than the page.
+  const tallest = Math.min(view.width, view.height) * 0.4
+  if (height > tallest) {
+    width *= tallest / height
+    height = tallest
+  }
+  const cos = Math.cos(tilt)
+  const sin = Math.sin(tilt)
+  page.drawImage(image, {
+    ...view.place(
+      view.width / 2 - (cos * width - sin * height) / 2,
+      view.height / 2 - (sin * width + cos * height) / 2
+    ),
+    width,
+    height,
+    opacity: mark.opacity,
+    rotate: degrees(view.angle + (tilt * 180) / Math.PI),
+  })
+}
+
+async function stamp(job: Extract<PdfJob, { type: "stamp" }>) {
+  const { numbers, watermark, only } = job
+  const pdf = await open(job.file)
+  const image = watermark && (await embedImage(pdf, watermark.image))
+  const font = numbers && (await pdf.embedFont(StandardFonts.Helvetica))
+  const pages = pdf.getPages()
+  const skipped = numbers?.skipFirst ? 1 : 0
+  const last = (numbers?.start ?? 1) + pages.length - skipped - 1
+
+  pages.forEach((page, i) => {
+    if (only !== undefined && i !== only - 1) return
+    if (watermark && image) drawWatermark(page, image, watermark)
+    if (!numbers || !font || i < skipped) return
+
+    const n = numbers.start + i - skipped
+    const text = {
+      n: `${n}`,
+      "page-n": `Page ${n}`,
+      "n-of-total": `${n} / ${last}`,
+      "page-n-of-total": `Page ${n} of ${last}`,
+    }[numbers.style]
+    const { size } = numbers
+    const view = visiblePage(page)
+    const width = font.widthOfTextAtSize(text, size)
+    const margin = Math.min(36, view.width * 0.06)
+    const [side, align] = numbers.position.split("-")
+    const x =
+      align === "left"
+        ? margin
+        : align === "right"
+          ? view.width - margin - width
+          : (view.width - width) / 2
+    page.drawText(text, {
+      ...view.place(
+        x,
+        side === "top" ? view.height - margin - size * 0.72 : margin
+      ),
+      size,
+      font,
+      color: rgb(0.2, 0.2, 0.2),
+      rotate: degrees(view.angle),
+    })
+  })
+
+  if (only === undefined) return toBlob(pdf)
+  const preview = await PDFDocument.create()
+  await pdf.flush()
+  const [page] = await preview.copyPages(pdf, [only - 1])
+  preview.addPage(page)
+  return toBlob(preview)
+}
+
+async function placeImages(job: Extract<PdfJob, { type: "place" }>) {
+  const pdf = await open(job.file)
+  const images: PDFImage[] = []
+  for (const source of job.images) images.push(await embedImage(pdf, source))
+  for (const item of job.items) {
+    const page = pdf.getPage(item.pageIndex)
+    const view = visiblePage(page)
+    page.drawImage(images[item.image], {
+      ...view.place(
+        item.x * view.width,
+        (1 - item.y - item.height) * view.height
+      ),
+      width: item.width * view.width,
+      height: item.height * view.height,
+      rotate: degrees(view.angle),
+    })
+  }
+  return toBlob(pdf)
+}
+
 async function run(job: PdfJob): Promise<PdfJobResults[PdfJob["type"]]> {
   switch (job.type) {
     case "count":
@@ -168,6 +299,12 @@ async function run(job: PdfJob): Promise<PdfJobResults[PdfJob["type"]]> {
       return compress(job.file, job.removeDetails)
     case "links":
       return addLinks(job)
+    case "stamp":
+      return stamp(job)
+    case "place":
+      return placeImages(job)
+    case "protect":
+      throw new Error("Handled by pdf-protect.worker.ts")
   }
 }
 

@@ -46,7 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
     }
     // Close the menu if the window grows into the desktop layout.
-    const desktop = window.matchMedia("(min-width: 64rem)")
+    const desktop = window.matchMedia("(min-width: 80rem)")
     const onResize = () => {
       if (desktop.matches) {
         setOverlay((current) => (current === "menu" ? null : current))
@@ -73,14 +73,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b bg-background">
         <div className="mx-auto flex h-16 w-full max-w-[80rem] items-center gap-6 px-4 sm:px-6 lg:px-10">
           <Brand />
-          <div className="hidden lg:block">
+          <div className="hidden xl:block">
             <CategoryMenus />
           </div>
           <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
               onClick={() => open("search")}
-              className="mr-1 hidden h-10 w-48 items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 xl:flex"
+              className="mr-1 hidden h-10 w-48 items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 2xl:flex"
             >
               <Search className="size-4" aria-hidden />
               Search tools
@@ -91,7 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               size="icon"
               aria-label="Search tools"
               onClick={() => open("search")}
-              className="xl:hidden"
+              className="2xl:hidden"
             >
               <Search className="size-5" />
             </Button>
@@ -101,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               size="icon"
               aria-label="Open tool menu"
               onClick={() => open("menu")}
-              className="-mr-2 lg:hidden"
+              className="-mr-2 xl:hidden"
             >
               <Menu className="size-5" />
             </Button>

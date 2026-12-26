@@ -18,16 +18,11 @@ import { Field, Notice, Panel, Segmented } from "@/components/tool/controls"
 import { Dropzone } from "@/components/tool/dropzone"
 import { IconAction, RunButton } from "@/components/tool/file-parts"
 import { Modal } from "@/components/tool/modal"
+import { PageCanvas } from "@/components/tool/page-canvas"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { baseName, createId, downloadBlob, isPdfFile } from "@/lib/files"
-import {
-  errorText,
-  PdfPreview,
-  runPdfJob,
-  type PdfjsDocument,
-  type PdfjsRenderTask,
-} from "@/lib/pdf"
+import { errorText, PdfPreview, runPdfJob, type PdfjsDocument } from "@/lib/pdf"
 import { cn } from "@/lib/utils"
 
 /** Position and size as percentages of the page as shown on screen. */
@@ -100,67 +95,6 @@ async function addLinks(file: File, doc: PdfjsDocument, links: LinkArea[]) {
     })
   }
   return runPdfJob({ type: "links", file, links: areas })
-}
-
-function PageCanvas({
-  doc,
-  page,
-  zoom,
-  onError,
-}: {
-  doc: PdfjsDocument
-  page: number
-  zoom: number
-  onError: () => void
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const reportError = useRef(onError)
-  useEffect(() => {
-    reportError.current = onError
-  })
-
-  useEffect(() => {
-    let cancelled = false
-    let task: PdfjsRenderTask | null = null
-    const draw = async () => {
-      try {
-        const pdfPage = await doc.getPage(page)
-        const canvas = canvasRef.current
-        const ctx = canvas?.getContext("2d")
-        if (cancelled || !canvas || !ctx) return
-        const base = pdfPage.getViewport({ scale: 1 })
-        const target = clamp(
-          canvas.clientWidth * Math.min(window.devicePixelRatio, 2),
-          600,
-          3000
-        )
-        const viewport = pdfPage.getViewport({ scale: target / base.width })
-        canvas.width = Math.floor(viewport.width)
-        canvas.height = Math.floor(viewport.height)
-        task = pdfPage.render({ canvasContext: ctx, viewport })
-        await task.promise
-      } catch (err) {
-        if (!cancelled) {
-          console.error(err)
-          reportError.current()
-        }
-      }
-    }
-    void draw()
-    return () => {
-      cancelled = true
-      task?.cancel()
-    }
-  }, [doc, page, zoom])
-
-  return (
-    <canvas
-      ref={canvasRef}
-      role="img"
-      aria-label={`Page ${page}`}
-      className="block w-full bg-white"
-    />
-  )
 }
 
 export default function PdfLinkEditor() {

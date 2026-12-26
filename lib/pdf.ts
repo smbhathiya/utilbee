@@ -24,12 +24,56 @@ export type PdfPart =
       pageSize?: [number, number]
     }
 
+export type NumberPosition =
+  | "bottom-center"
+  | "bottom-right"
+  | "bottom-left"
+  | "top-center"
+  | "top-right"
+  | "top-left"
+
+export interface PageNumbers {
+  style: "n" | "page-n" | "n-of-total" | "page-n-of-total"
+  position: NumberPosition
+  size: number
+  start: number
+  skipFirst: boolean
+}
+
+export interface Watermark {
+  image: ImageSource
+  /** Share of the page the text spans, 0 to 1. */
+  span: number
+  opacity: number
+  diagonal: boolean
+}
+
+/** An image on a page. Position and size are shares (0 to 1) of the page
+ *  as the reader sees it, measured from its top left corner. */
+export interface PlacedImage {
+  pageIndex: number
+  image: number
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface PdfPermissions {
+  printing: boolean
+  copying: boolean
+  editing: boolean
+}
+
 export interface PdfJobResults {
   count: number
   build: Blob
   split: Blob[]
   compress: Blob
   links: Blob
+  stamp: Blob
+  place: Blob
+  protect: Blob
 }
 
 export type PdfJob =
@@ -42,6 +86,21 @@ export type PdfJob =
       file: File
       links: { pageIndex: number; rect: number[]; url: string }[]
     }
+  | {
+      type: "stamp"
+      file: File
+      numbers?: PageNumbers
+      watermark?: Watermark
+      /** Only return this page, for a quick preview. */
+      only?: number
+    }
+  | { type: "place"; file: File; images: ImageSource[]; items: PlacedImage[] }
+  | {
+      type: "protect"
+      file: File
+      password: string
+      permissions: PdfPermissions
+    }
 
 export type PdfReply =
   | { ok: true; result: PdfJobResults[PdfJob["type"]] }
@@ -52,9 +111,15 @@ export function runPdfJob<J extends PdfJob>(
   job: J
 ): Promise<PdfJobResults[J["type"]]> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./pdf.worker.ts", import.meta.url), {
-      type: "module",
-    })
+    // Encryption needs its own library, so only that tool downloads it.
+    const worker =
+      job.type === "protect"
+        ? new Worker(new URL("./pdf-protect.worker.ts", import.meta.url), {
+            type: "module",
+          })
+        : new Worker(new URL("./pdf.worker.ts", import.meta.url), {
+            type: "module",
+          })
     worker.onmessage = (e: MessageEvent<PdfReply>) => {
       worker.terminate()
       if (e.data.ok) resolve(e.data.result as PdfJobResults[J["type"]])
@@ -204,7 +269,7 @@ export class PdfPreview {
   private thumbnails = new Map<number, Blob>()
   private closed = false
 
-  constructor(private file: File) {}
+  constructor(private file: Blob) {}
 
   /** The document is only opened when something needs to be drawn. */
   open(): Promise<PdfjsDocument> {
@@ -218,32 +283,70 @@ export class PdfPreview {
     return this.doc
   }
 
-  /** Resolves to null when closed or no longer wanted. */
-  thumbnail(pageNumber: number, isWanted: () => boolean): Promise<Blob | null> {
-    const run = async () => {
-      const cached = this.thumbnails.get(pageNumber)
-      if (cached) return cached
-      if (this.closed || !isWanted()) return null
-      const page = await (await this.open()).getPage(pageNumber)
-      const base = page.getViewport({ scale: 1 })
-      const viewport = page.getViewport({ scale: 220 / base.width })
-      const { canvas, ctx } = createCanvas(
-        Math.ceil(viewport.width),
-        Math.ceil(viewport.height)
-      )
-      try {
-        await page.render({ canvasContext: ctx, viewport }).promise
-        const blob = await canvasToBlob(canvas, "image/jpeg", 0.75)
-        this.thumbnails.set(pageNumber, blob)
-        return blob
-      } finally {
-        freeCanvas(canvas)
-        page.cleanup()
-      }
-    }
+  /** Draws one page after any that are already waiting. */
+  private enqueue<T>(run: () => Promise<T>): Promise<T> {
     const result = this.queue.then(run)
     this.queue = result.catch(() => {})
     return result
+  }
+
+  private async draw(
+    pageNumber: number,
+    scaleFor: (width: number, height: number) => number,
+    type: string,
+    quality: number
+  ): Promise<Blob> {
+    const page = await (await this.open()).getPage(pageNumber)
+    const base = page.getViewport({ scale: 1 })
+    const viewport = page.getViewport({
+      scale: scaleFor(base.width, base.height),
+    })
+    const { canvas, ctx } = createCanvas(
+      Math.ceil(viewport.width),
+      Math.ceil(viewport.height)
+    )
+    try {
+      await page.render({ canvasContext: ctx, viewport }).promise
+      return await canvasToBlob(canvas, type, quality)
+    } finally {
+      freeCanvas(canvas)
+      page.cleanup()
+    }
+  }
+
+  /** Resolves to null when closed or no longer wanted. */
+  thumbnail(pageNumber: number, isWanted: () => boolean): Promise<Blob | null> {
+    return this.enqueue(async () => {
+      const cached = this.thumbnails.get(pageNumber)
+      if (cached) return cached
+      if (this.closed || !isWanted()) return null
+      const blob = await this.draw(
+        pageNumber,
+        (width) => 220 / width,
+        "image/jpeg",
+        0.75
+      )
+      this.thumbnails.set(pageNumber, blob)
+      return blob
+    })
+  }
+
+  /** A full picture of a page. PDF units are 72 to the inch. */
+  picture(
+    pageNumber: number,
+    dpi: number,
+    type: "image/jpeg" | "image/png" = "image/png"
+  ): Promise<Blob> {
+    return this.enqueue(() =>
+      this.draw(
+        pageNumber,
+        // Phones cannot hold canvases much above 16 megapixels.
+        (width, height) =>
+          Math.min(dpi / 72, Math.sqrt(16_000_000 / (width * height))),
+        type,
+        0.92
+      )
+    )
   }
 
   close() {

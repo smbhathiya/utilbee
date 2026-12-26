@@ -8,11 +8,11 @@ import {
 } from "@/lib/tools-registry"
 import { cn } from "@/lib/utils"
 
-/** Fills alternating rows of 5 and 4 cells, like real comb. */
+/** Fills alternating rows of 8 and 7 cells, like real comb. */
 function toRows(tools: ToolItem[]) {
   const rows: ToolItem[][] = []
   for (let i = 0; i < tools.length;) {
-    const length = rows.length % 2 === 0 ? 5 : 4
+    const length = rows.length % 2 === 0 ? 8 : 7
     rows.push(tools.slice(i, i + length))
     i += length
   }
@@ -25,11 +25,12 @@ const ROWS = toRows(ALL_TOOLS)
  *  Hidden from assistive tech because the list below has the same links. */
 export function Honeycomb({ query }: { query: string }) {
   return (
-    <div aria-hidden className="flex flex-col items-center pb-5">
+    <div aria-hidden className="pb-4">
       {ROWS.map((row, i) => (
         <div
           key={i}
-          className={cn("-mb-[18px] flex gap-1.5", i % 2 === 1 && "relative")}
+          // Odd rows sit half a cell to the right.
+          className={cn("-mb-[13px] flex gap-1.5", i % 2 === 1 && "ml-[32px]")}
         >
           {row.map((tool) => {
             const Icon = tool.icon
@@ -41,12 +42,12 @@ export function Honeycomb({ query }: { query: string }) {
                 tabIndex={-1}
                 title={tool.name}
                 className={cn(
-                  "grid hex-cell w-[76px] place-items-center transition-[opacity,background-color,color] duration-200 hover:bg-(--tone) hover:text-card",
+                  "grid hex-cell w-[58px] place-items-center transition-[opacity,background-color,color] duration-200 hover:bg-(--tone) hover:text-card",
                   TOOL_CATEGORIES[tool.category].toneClass,
                   query && !matchesTool(tool, query) && "opacity-20"
                 )}
               >
-                <Icon className="size-6" />
+                <Icon className="size-5" />
               </Link>
             )
           })}

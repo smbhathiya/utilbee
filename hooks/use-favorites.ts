@@ -1,5 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react"
 
+import { ALL_TOOLS } from "@/lib/tools-registry"
+
 const KEY = "utilbee_fav_tools"
 const EMPTY: string[] = []
 const listeners = new Set<() => void>()
@@ -19,7 +21,9 @@ function read(): string[] {
     try {
       const parsed: unknown = raw ? JSON.parse(raw) : []
       cached = Array.isArray(parsed)
-        ? parsed.filter((id): id is string => typeof id === "string")
+        ? ALL_TOOLS.filter((tool) => parsed.includes(tool.id)).map(
+            (tool) => tool.id
+          )
         : EMPTY
     } catch {
       cached = EMPTY

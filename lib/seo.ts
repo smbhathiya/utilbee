@@ -7,6 +7,8 @@ import type {
   WebSite,
 } from "schema-dts"
 
+import type { ToolCategoryId } from "@/lib/tools-registry"
+
 export const SITE_CONFIG = {
   name: "UtilBEE",
   shortName: "UtilBEE",
@@ -38,10 +40,15 @@ export const SITE_CONFIG = {
     "base64 encoder",
     "hash generator",
     "json formatter",
+    "sign pdf",
+    "image resizer",
+    "background remover",
+    "image to text",
+    "word counter",
+    "unit converter",
     "bmi calculator",
     "age calculator",
     "water intake calculator",
-    "ideal body weight",
     "pregnancy due date calculator",
     "privacy-first web tools",
     "client-side utilities",
@@ -55,7 +62,7 @@ export interface ToolSeoData {
   title: string
   description: string
   keywords: string[]
-  category: "document" | "media" | "generators" | "developer" | "health"
+  category: ToolCategoryId
   applicationCategory: string
   path: string
 }
@@ -450,24 +457,6 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
     applicationCategory: "HealthApplication",
     path: "/water-intake",
   },
-  "ideal-weight": {
-    id: "ideal-weight",
-    name: "Ideal Body Weight Calculator",
-    title:
-      "Ideal Body Weight Calculator - Clinical Formulas (Devine, Robinson, Miller)",
-    description:
-      "Calculate your ideal healthy body weight range across proven clinical medical formulas (Devine, Robinson, Miller, and Hamwi equations).",
-    keywords: [
-      "ideal weight calculator",
-      "devine formula",
-      "ideal body weight",
-      "target weight calculator",
-      "healthy weight formula",
-    ],
-    category: "health",
-    applicationCategory: "HealthApplication",
-    path: "/ideal-weight",
-  },
   "pregnancy-due-date": {
     id: "pregnancy-due-date",
     name: "Pregnancy Due Date Calculator",
@@ -486,6 +475,365 @@ export const TOOL_SEO_MAP: Record<string, ToolSeoData> = {
     category: "health",
     applicationCategory: "HealthApplication",
     path: "/pregnancy-due-date",
+  },
+
+  // Added tools
+  "pdf-to-images": {
+    id: "pdf-to-images",
+    name: "PDF to Images",
+    title: "PDF to JPG & PNG - Convert PDF Pages to Images",
+    description:
+      "Turn PDF pages into JPG or PNG images at the sharpness you need. Pick pages, then download them one by one or as a ZIP. Files stay in your browser.",
+    keywords: [
+      "pdf to jpg",
+      "pdf to png",
+      "pdf to image",
+      "convert pdf to pictures",
+      "export pdf pages",
+    ],
+    category: "document",
+    applicationCategory: "MultimediaApplication",
+    path: "/pdf-to-images",
+  },
+  "pdf-sign": {
+    id: "pdf-sign",
+    name: "Sign PDF",
+    title: "Sign PDF Online - Add Your Signature to a PDF",
+    description:
+      "Draw, type or upload a signature, place it anywhere on a PDF and download the signed copy. Your document never leaves your device.",
+    keywords: [
+      "sign pdf",
+      "add signature to pdf",
+      "pdf signature",
+      "draw signature",
+      "esign pdf free",
+    ],
+    category: "document",
+    applicationCategory: "BusinessApplication",
+    path: "/pdf-sign",
+  },
+  "pdf-page-numbers": {
+    id: "pdf-page-numbers",
+    name: "Page Numbers & Watermark",
+    title: "Add Page Numbers & Watermark to PDF Online",
+    description:
+      "Number the pages of a PDF or stamp a text watermark across them, with a live preview. Works in your browser with no upload.",
+    keywords: [
+      "add page numbers to pdf",
+      "pdf watermark",
+      "number pdf pages",
+      "watermark pdf",
+      "stamp pdf",
+    ],
+    category: "document",
+    applicationCategory: "UtilitiesApplication",
+    path: "/pdf-page-numbers",
+  },
+  "pdf-protect": {
+    id: "pdf-protect",
+    name: "Protect PDF",
+    title: "Password Protect PDF - Encrypt a PDF Online",
+    description:
+      "Add a password to a PDF with AES-256 encryption and choose whether readers may print or copy. The file and password stay on your device.",
+    keywords: [
+      "password protect pdf",
+      "encrypt pdf",
+      "lock pdf",
+      "secure pdf",
+      "pdf password",
+    ],
+    category: "document",
+    applicationCategory: "SecurityApplication",
+    path: "/pdf-protect",
+  },
+  "image-resizer": {
+    id: "image-resizer",
+    name: "Image Resizer & Cropper",
+    title: "Image Resizer & Cropper - Resize Photos Online",
+    description:
+      "Resize and crop images to exact pixel sizes or ready-made sizes for profile photos, posts, stories and banners. Batch friendly and private.",
+    keywords: [
+      "image resizer",
+      "crop image",
+      "resize photo",
+      "instagram size",
+      "change image dimensions",
+    ],
+    category: "media",
+    applicationCategory: "MultimediaApplication",
+    path: "/image-resizer",
+  },
+  "photo-privacy": {
+    id: "photo-privacy",
+    name: "Photo Privacy Cleaner",
+    title: "Photo Metadata Remover - Remove GPS & EXIF Data",
+    description:
+      "See what your photos reveal, such as location, camera and date, and remove it without losing any picture quality.",
+    keywords: [
+      "remove exif",
+      "photo metadata remover",
+      "remove gps from photo",
+      "exif viewer",
+      "strip metadata",
+    ],
+    category: "media",
+    applicationCategory: "SecurityApplication",
+    path: "/photo-privacy",
+  },
+  "background-remover": {
+    id: "background-remover",
+    name: "Background Remover",
+    title: "Background Remover - Make Image Backgrounds Transparent",
+    description:
+      "Remove the background from a photo inside your browser and save a transparent PNG or pick a new color. Your photo is never uploaded.",
+    keywords: [
+      "background remover",
+      "remove background",
+      "transparent background",
+      "cut out image",
+      "transparent png",
+    ],
+    category: "media",
+    applicationCategory: "MultimediaApplication",
+    path: "/background-remover",
+  },
+  "image-to-text": {
+    id: "image-to-text",
+    name: "Image to Text",
+    title: "Image to Text (OCR) - Extract Text from Pictures",
+    description:
+      "Copy text out of photos, scans and screenshots in several languages. Recognition runs in your browser, so images stay private.",
+    keywords: [
+      "image to text",
+      "ocr online",
+      "extract text from image",
+      "photo to text",
+      "screenshot to text",
+    ],
+    category: "media",
+    applicationCategory: "UtilitiesApplication",
+    path: "/image-to-text",
+  },
+  "url-encoder": {
+    id: "url-encoder",
+    name: "URL Encoder & Decoder",
+    title: "URL Encoder & Decoder - Percent-Encode Links Online",
+    description:
+      "Encode or decode URLs and URL parts, and see every query parameter in a readable list.",
+    keywords: [
+      "url encoder",
+      "url decoder",
+      "percent encoding",
+      "decode url",
+      "query string parser",
+    ],
+    category: "developer",
+    applicationCategory: "DeveloperApplication",
+    path: "/url-encoder",
+  },
+  "jwt-decoder": {
+    id: "jwt-decoder",
+    name: "JWT Decoder",
+    title: "JWT Decoder - Read JSON Web Tokens Privately",
+    description:
+      "Decode the header and payload of a JSON Web Token and check when it expires. Tokens are never sent anywhere.",
+    keywords: [
+      "jwt decoder",
+      "decode jwt",
+      "json web token",
+      "jwt expiry",
+      "jwt viewer",
+    ],
+    category: "developer",
+    applicationCategory: "DeveloperApplication",
+    path: "/jwt-decoder",
+  },
+  "timestamp-converter": {
+    id: "timestamp-converter",
+    name: "Timestamp Converter",
+    title: "Unix Timestamp Converter - Epoch to Date & Back",
+    description:
+      "Convert Unix timestamps in seconds or milliseconds to readable dates, and dates to timestamps, in your time zone and UTC.",
+    keywords: [
+      "unix timestamp converter",
+      "epoch converter",
+      "timestamp to date",
+      "date to timestamp",
+      "iso 8601",
+    ],
+    category: "developer",
+    applicationCategory: "DeveloperApplication",
+    path: "/timestamp-converter",
+  },
+  "csv-json": {
+    id: "csv-json",
+    name: "CSV & JSON Converter",
+    title: "CSV to JSON Converter - And JSON to CSV Online",
+    description:
+      "Convert CSV to JSON and JSON to CSV, with automatic separator detection and support for quoted values.",
+    keywords: [
+      "csv to json",
+      "json to csv",
+      "csv converter",
+      "tsv to json",
+      "convert spreadsheet to json",
+    ],
+    category: "developer",
+    applicationCategory: "DeveloperApplication",
+    path: "/csv-json",
+  },
+  "regex-tester": {
+    id: "regex-tester",
+    name: "Regex Tester",
+    title: "Regex Tester - Test JavaScript Regular Expressions",
+    description:
+      "Test JavaScript regular expressions with highlighted matches, capture groups and replacements. Slow patterns are stopped safely.",
+    keywords: [
+      "regex tester",
+      "regular expression tester",
+      "javascript regex",
+      "regex replace",
+      "regex match",
+    ],
+    category: "developer",
+    applicationCategory: "DeveloperApplication",
+    path: "/regex-tester",
+  },
+  "text-compare": {
+    id: "text-compare",
+    name: "Text Compare",
+    title: "Text Compare - Find Differences Between Two Texts",
+    description:
+      "Compare two texts and see added, removed and changed words. Everything stays in your browser.",
+    keywords: [
+      "text compare",
+      "diff checker",
+      "compare text",
+      "find differences",
+      "text diff",
+    ],
+    category: "text",
+    applicationCategory: "UtilitiesApplication",
+    path: "/text-compare",
+  },
+  "word-counter": {
+    id: "word-counter",
+    name: "Word Counter",
+    title: "Word Counter - Count Words, Characters & Reading Time",
+    description:
+      "Count words, characters, sentences and paragraphs as you type, with reading time and most used words.",
+    keywords: [
+      "word counter",
+      "character counter",
+      "count words",
+      "reading time",
+      "letter count",
+    ],
+    category: "text",
+    applicationCategory: "UtilitiesApplication",
+    path: "/word-counter",
+  },
+  "case-converter": {
+    id: "case-converter",
+    name: "Case Converter",
+    title: "Case Converter - Upper, Lower, Title & Camel Case",
+    description:
+      "Change text to uppercase, lowercase, title case, sentence case, camelCase, snake_case and more.",
+    keywords: [
+      "case converter",
+      "uppercase to lowercase",
+      "title case",
+      "camel case converter",
+      "snake case",
+    ],
+    category: "text",
+    applicationCategory: "UtilitiesApplication",
+    path: "/case-converter",
+  },
+  "duplicate-lines": {
+    id: "duplicate-lines",
+    name: "Duplicate Line Remover",
+    title: "Remove Duplicate Lines - Clean & Sort Lists Online",
+    description:
+      "Remove duplicate and empty lines from a list, ignore capital letters or extra spaces, and sort the result.",
+    keywords: [
+      "remove duplicate lines",
+      "duplicate line remover",
+      "clean list",
+      "sort lines",
+      "remove empty lines",
+    ],
+    category: "text",
+    applicationCategory: "UtilitiesApplication",
+    path: "/duplicate-lines",
+  },
+  "unit-converter": {
+    id: "unit-converter",
+    name: "Unit Converter",
+    title: "Unit Converter - Length, Weight, Temperature & More",
+    description:
+      "Convert between metric, US and UK units for length, weight, temperature, volume, area, speed, time and data.",
+    keywords: [
+      "unit converter",
+      "cm to inches",
+      "kg to lbs",
+      "celsius to fahrenheit",
+      "metric converter",
+    ],
+    category: "everyday",
+    applicationCategory: "UtilitiesApplication",
+    path: "/unit-converter",
+  },
+  "percentage-calculator": {
+    id: "percentage-calculator",
+    name: "Percentage Calculator",
+    title: "Percentage Calculator - Percent Of, Change & Discount",
+    description:
+      "Find a percentage of a number, what percent one number is of another, percentage change, and prices after a discount or tax.",
+    keywords: [
+      "percentage calculator",
+      "percent of",
+      "percentage change",
+      "discount calculator",
+      "percent increase",
+    ],
+    category: "everyday",
+    applicationCategory: "UtilitiesApplication",
+    path: "/percentage-calculator",
+  },
+  "date-difference": {
+    id: "date-difference",
+    name: "Date Difference",
+    title: "Date Difference Calculator - Days Between Dates",
+    description:
+      "Count the days, weeks, months and weekdays between two dates, or add and subtract time from a date.",
+    keywords: [
+      "days between dates",
+      "date difference",
+      "date calculator",
+      "add days to date",
+      "weekday counter",
+    ],
+    category: "everyday",
+    applicationCategory: "UtilitiesApplication",
+    path: "/date-difference",
+  },
+  "calorie-calculator": {
+    id: "calorie-calculator",
+    name: "Calorie Calculator",
+    title: "Daily Calorie Calculator - Maintain, Lose or Gain",
+    description:
+      "Estimate how many calories you burn and need each day to maintain, lose or gain weight, using the Mifflin-St Jeor formula.",
+    keywords: [
+      "calorie calculator",
+      "daily calories",
+      "tdee calculator",
+      "maintenance calories",
+      "bmr calculator",
+    ],
+    category: "health",
+    applicationCategory: "HealthApplication",
+    path: "/calorie-calculator",
   },
 }
 

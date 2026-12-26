@@ -1,9 +1,8 @@
 "use client"
 
 import { useEffect, useId, useState } from "react"
-import { Check, Download, FileText, Scissors } from "lucide-react"
+import { Download, Scissors } from "lucide-react"
 
-import { PageThumbnail } from "@/components/tool/blob-image"
 import { Field, Notice, Panel, Segmented } from "@/components/tool/controls"
 import { Dropzone } from "@/components/tool/dropzone"
 import {
@@ -11,6 +10,7 @@ import {
   IconAction,
   RunButton,
 } from "@/components/tool/file-parts"
+import { PageGrid } from "@/components/tool/page-grid"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -22,7 +22,6 @@ import {
 } from "@/lib/files"
 import { errorText, PdfPreview, runPdfJob } from "@/lib/pdf"
 import { formatPageRange, parsePageRange } from "@/lib/page-range"
-import { cn } from "@/lib/utils"
 
 type Mode = "extract" | "single"
 
@@ -181,45 +180,13 @@ export default function PDFSplitter() {
           )
         }
       >
-        <ul className="grid grid-cols-2 gap-3 @lg:grid-cols-3 @4xl:grid-cols-4">
-          {Array.from({ length: pageCount }, (_, i) => i + 1).map((page) => {
-            const active = mode === "single" || selected.includes(page)
-            return (
-              <li key={page}>
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={`Page ${page}`}
-                  disabled={mode === "single"}
-                  onClick={() => togglePage(page)}
-                  className={cn(
-                    "relative w-full rounded-lg border-2 p-2 transition-colors outline-none hover:border-input focus-visible:ring-3 focus-visible:ring-ring/50",
-                    active && "border-primary bg-primary/5 hover:border-primary"
-                  )}
-                >
-                  <span className="grid aspect-3/4 place-items-center overflow-hidden rounded bg-muted">
-                    {preview && (
-                      <PageThumbnail
-                        preview={preview}
-                        page={page}
-                        className="size-full object-contain"
-                        fallback={
-                          <FileText className="size-8 text-muted-foreground/50" />
-                        }
-                      />
-                    )}
-                  </span>
-                  <span className="mt-2 block text-sm">{page}</span>
-                  {active && (
-                    <span className="absolute top-3 right-3 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground">
-                      <Check className="size-4" />
-                    </span>
-                  )}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        <PageGrid
+          preview={preview}
+          pageCount={pageCount}
+          isSelected={(page) => mode === "single" || selected.includes(page)}
+          disabled={mode === "single"}
+          onToggle={togglePage}
+        />
       </Panel>
 
       <Panel className="@3xl:sticky @3xl:top-20">

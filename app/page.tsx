@@ -107,7 +107,7 @@ export default function Home() {
 
   return (
     <div className="@container">
-      <section className="grid items-center gap-10 @3xl:grid-cols-[minmax(0,1fr)_auto]">
+      <section className="grid items-center gap-10 @5xl:grid-cols-[minmax(0,1fr)_auto]">
         <div>
           <h1 className="max-w-[15ch] text-4xl leading-[1.08] font-semibold tracking-tight sm:text-5xl">
             Small tools for everyday jobs
@@ -142,7 +142,7 @@ export default function Home() {
             )}
           </div>
         </div>
-        <div className="hidden @3xl:block">
+        <div className="hidden @5xl:block">
           <Honeycomb query={search} />
         </div>
       </section>

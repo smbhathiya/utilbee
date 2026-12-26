@@ -1,7 +1,7 @@
 import { ToolPage } from "@/components/tool/tool-page"
 import { getToolMetadata } from "@/lib/seo"
 
-const TOOL_ID = "ideal-weight"
+const TOOL_ID = "date-difference"
 
 export const metadata = getToolMetadata(TOOL_ID)
 

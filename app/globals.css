@@ -128,6 +128,12 @@
 @utility tone-developer {
   --tone: light-dark(#6d28d9, #a78bfa);
 }
+@utility tone-text {
+  --tone: light-dark(#0f766e, #2dd4bf);
+}
+@utility tone-everyday {
+  --tone: light-dark(#a21caf, #e879f9);
+}
 @utility tone-health {
   --tone: light-dark(#047857, #34d399);
 }

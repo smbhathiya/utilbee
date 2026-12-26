@@ -410,8 +410,12 @@ export function StatList({
           key={item.label}
           className="flex items-baseline justify-between gap-4 py-3 first:pt-0 last:pb-0"
         >
-          <dt className="text-sm text-muted-foreground">{item.label}</dt>
-          <dd className="text-right font-medium tabular-nums">{item.value}</dd>
+          <dt className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+            {item.label}
+          </dt>
+          <dd className="max-w-2/3 shrink-0 text-right font-medium wrap-break-word tabular-nums">
+            {item.value}
+          </dd>
         </div>
       ))}
     </dl>
